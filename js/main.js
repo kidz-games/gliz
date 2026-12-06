@@ -83,6 +83,7 @@
     refreshAvatar() {
       BB.town.setAvatar(S().outfit);
       if (BB.house.H.built) BB.house.setAvatar(S().outfit);
+      if (BB.net) BB.net.event('outfit');
       if (app.view === 'studio') BB.ui.studio.rebuild();
     },
     refreshAll() { ensureDaily(); app.applySettings(); app.refreshAvatar(); BB.town.refreshMarkers(); BB.town.spawnHunt(); BB.ui.hud(); },
@@ -271,9 +272,11 @@
     BB.ui.hud();
     const l = U.$('#loading'); l.style.opacity = '0'; setTimeout(() => l.remove(), 520);
     if (await BB.transfer.checkIncoming()) { /* she decides in the transfer card */ }
+    else if (BB.visit && await BB.visit.checkIncoming()) { /* visiting a friend's house */ }
     else if (!S().created) BB.ui.onboarding();
     else { const p = checkPending(); if (p) { BB.ui.hud(); BB.ui.newDayBonus(p); } }
     BB.store.initCloud(() => app.refreshAll());
+    if (BB.friends) BB.friends.boot();
   }
   boot().catch(e => { console.error(e); fail('אופס, משהו השתבש 😕<br><small class="en">' + U.esc(e && e.message) + '</small>'); });
 })();

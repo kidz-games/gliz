@@ -80,3 +80,4 @@ A world can also provide quests. If it doesn't, the buildings just stay quizzes.
 - **Chats (💬 above people):** a `townfolk` list `[{ name, f, look }]` (who walks in the town) and
   `chats: { make(rng, person, playerName) → { q: { en, he, pic?, n? }, opts: [{ en, ok, re: { en, he } }] }, bye }`.
   Each person can be chatted with once a day.
+- **Phrases for playing with friends:** `phrases: [[en, he, group], ...]` and `phraseGroups: [[group, icon, heTitle], ...]`. Friends send each other the index, so only add new phrases at the end. See `FRIENDS-SETUP.md` for the shared town.

@@ -571,6 +571,7 @@ BB.town = (function () {
       T.player.rotation.y += df * Math.min(1, dt * 12);
       T.emote = null;
     } else mag = 0;
+    T.moving = mag > 0;
     collide(P, 0.45);
     if (T.target) { const moved = Math.hypot(P.x - T.lastPos.x, P.z - T.lastPos.z); T.stuck = moved < 0.01 ? T.stuck + dt : 0; if (T.stuck > 0.5) { T.target = null; if (T.autoEnter && Math.hypot(P.x - T.autoEnter.door.x, P.z - T.autoEnter.door.z) < 3) BB.app.enterBuilding(T.autoEnter); T.autoEnter = null; } }
     T.lastPos.copy(P);
@@ -592,6 +593,7 @@ BB.town = (function () {
     updateNPCs(dt); updateHunt(t); updateSecrets(dt, t, P);
     if (BB.quest) BB.quest.tick(dt, P);
     if (BB.adv) BB.adv.tick(dt, P);
+    if (BB.friends) BB.friends.tick(dt);
     const off = Math.abs(T.yaw) > 0.05 || Math.abs(T.zoom - 1) > 0.05;
     if (off !== T.camOff) { T.camOff = off; document.body.classList.toggle('camoff', off); }
     T.hearts = T.hearts.filter(h => { h.userData.life -= dt; h.position.y += dt * 1.6; h.material.opacity = Math.max(0, h.userData.life); if (h.userData.life <= 0) { T.scene.remove(h); return false; } return true; });
@@ -639,19 +641,22 @@ BB.town = (function () {
   function saveCam() { const st = BB.S().settings; st.cam = { yaw: +T.yaw.toFixed(3), zoom: +T.zoom.toFixed(3) }; BB.store.save(); }
   function emote(id) {
     if (!id) return; T.emote = id; T.emoteT = 0;
+    if (BB.net) BB.net.event('emote', id);
     if (['em_dance', 'em_spin', 'em_cheer', 'em_clap'].includes(id) && T.npcs.some(n => n.g.position.distanceTo(T.player.position) < 6)) party();
     if (id === 'em_hearts') for (let i = 0; i < 6; i++) { const h = K.labelSprite([{ t: '💖', s: 1 }], { bg: 'rgba(0,0,0,0)', scale: 0.8 }); h.material.transparent = true; h.position.copy(T.player.position).add(new V3(U.rand(-1, 1), 3 + i * 0.3, U.rand(-1, 1))); h.userData.life = 1.6 + i * 0.1; T.scene.add(h); T.hearts.push(h); }
     BB.sfx.pop();
   }
-  function jump() { if (T.grounded && !BB.ui.blocking()) { T.vy = 9; T.grounded = false; BB.sfx.jump(); } }
+  function jump() { if (T.grounded && !BB.ui.blocking()) { T.vy = 9; T.grounded = false; BB.sfx.jump(); if (BB.net) BB.net.event('jump'); } }
 
   /* ---------- taps ---------- */
   function tap(cx, cy) {
     const ndc = new THREE.Vector2(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1);
     ray.setFromCamera(ndc, T.camera);
-    const hits = ray.intersectObjects([T.npcGroup, T.bGroup].concat(BB.adv && BB.adv._A.gGroup ? [BB.adv._A.gGroup] : []), true);
+    const hits = ray.intersectObjects([T.npcGroup, T.bGroup].concat(BB.adv && BB.adv._A.gGroup ? [BB.adv._A.gGroup] : [], BB.friends && BB.friends.group ? [BB.friends.group] : []), true);
     for (const h of hits) {
       let o = h.object;
+      if (o.userData.bid) { const Bg = T.buildings.find(x => x.b.id === o.userData.bid); if (Bg && Bg.ghost) continue; }   // see-through buildings let taps pass
+      if (o.userData.friend) { BB.friends.card(o.userData.friend); return; }
       if (o.userData.npc != null) { talk(o.userData.npc); return; }
       if (o.userData.adv && BB.adv) { BB.adv.walkToGiver(o.userData.adv); BB.sfx.click(); return; }
       if (o.userData.bid === 'clock') clockTap();

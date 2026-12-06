@@ -802,10 +802,23 @@
       .map(k => { const x = INFO[k]; return { pic: x.pic || (x.num ? String(x.num) : '💬'), en: x.en, he: x.he }; });
   }
 
+  /* ---------- ready-made phrases for playing with friends (no free chat): [English, Hebrew, group] ----------
+     Friends send each other the index, so only ADD new phrases at the end: never reorder or delete. */
+  const phrases = [
+    ['Hi!', 'היי!', 'hi'], ['Hello! How are you?', 'שלום! מה שלומך?', 'hi'], ['I am fine, thank you!', 'אני בסדר, תודה!', 'hi'], ['Good morning!', 'בוקר טוב!', 'hi'],
+    ["Let's play!", 'בואי נשחק!', 'go'], ["Let's go to the shop!", 'בואי נלך לחנות!', 'go'], ["Let's go to the park!", 'בואי נלך לפארק!', 'go'], ["Let's go to the restaurant!", 'בואי נלך למסעדה!', 'go'],
+    ['Come to my house!', 'בואי לבית שלי!', 'go'], ['Follow me!', 'בואי אחריי!', 'go'], ["Let's dance!", 'בואי נרקוד!', 'go'], ['Wait for me!', 'חכי לי!', 'go'],
+    ['Nice dress!', 'שמלה יפה!', 'nice'], ['I like your hat!', 'אני אוהבת את הכובע שלך!', 'nice'], ['You are funny!', 'את מצחיקה!', 'nice'], ['Good job!', 'כל הכבוד!', 'nice'], ['You are my friend!', 'את החברה שלי!', 'nice'],
+    ['Where are you?', 'איפה את?', 'ask'], ['Do you want to play?', 'את רוצה לשחק?', 'ask'], ['What is your favorite color?', 'מה הצבע האהוב עלייך?', 'ask'], ['Are you hungry?', 'את רעבה?', 'ask'],
+    ['Yes!', 'כן!', 'ans'], ['No, thank you.', 'לא, תודה.', 'ans'], ['OK!', 'אוקיי!', 'ans'], ['My favorite color is pink.', 'הצבע האהוב עליי הוא ורוד.', 'ans'], ['I am hungry!', 'אני רעבה!', 'ans'],
+    ['Bye bye!', 'ביי ביי!', 'bye'], ['See you tomorrow!', 'נתראה מחר!', 'bye'], ['Good night!', 'לילה טוב!', 'bye']
+  ];
+  const phraseGroups = [['hi', '👋', 'שלום'], ['go', '🏃‍♀️', 'בואי'], ['nice', '💖', 'מחמאות'], ['ask', '❓', 'שאלות'], ['ans', '💬', 'תשובות'], ['bye', '🌙', 'להתראות']];
+
   BB.registerWorld({
     id: 'english-g4', name: 'גליז — אנגלית', sub: 'מבחן מחצית שכבה ד׳ · 20-24/12', emoji: '🇬🇧', lang: 'en-US', testDate: '2026-12-20',
     theme: { sky: ['#6ec8ff', '#d9f2ff'], water: '#4cc3f5', sand: '#ffe2a1', grass: '#8ddf78', grass2: '#7bd067', path: '#f7d9a8', trees: ['#5fd36a', '#4cc35d', '#7be07f', '#ffb3d1', '#ffd1e6', '#ffb347'] },
-    ringRadius: 24, buildings, topics, dailyPlan, mockTest, weakList, kitchen, errands, adventures, townfolk, chats,
+    ringRadius: 24, buildings, topics, dailyPlan, mockTest, weakList, kitchen, errands, adventures, townfolk, chats, phrases, phraseGroups,
     npcLines: [
       ['Hi! I like cookies!', 'היי! אני אוהבת עוגיות!'], ['It is a sunny day!', 'זה יום שמשי!'], ['Where is my umbrella?', 'איפה המטרייה שלי?'], ['I am thirsty. I want water!', 'אני צמא. אני רוצה מים!'],
       ['My brother has a big bag.', 'לאח שלי יש תיק גדול.'], ['Let\'s go to the shop!', 'בואי נלך לחנות!'], ['I am wearing a new hat!', 'אני לובשת כובע חדש!'], ['We eat lunch at home.', 'אנחנו אוכלים ארוחת צהריים בבית.'],

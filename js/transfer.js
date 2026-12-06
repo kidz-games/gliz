@@ -16,9 +16,9 @@ BB.transfer = (function () {
     if (typeof CompressionStream === 'function') { try { return 'z' + b64(await pipe(bytes, new CompressionStream('deflate'))); } catch (e) { /* fall back */ } }
     return 'j' + b64(bytes);
   }
-  async function decode(code) {
+  /* Unpack any packed object (also used for house visits). */
+  async function unpack(code) {
     code = String(code || '').trim();
-    const m = code.match(/#move=([A-Za-z0-9_-]+)/); if (m) code = m[1];
     if (!code || code.length > MAX || !/^[zj][A-Za-z0-9_-]+$/.test(code)) throw new Error('bad');
     let bytes = unb64(code.slice(1));
     if (code[0] === 'z') {
@@ -26,7 +26,14 @@ BB.transfer = (function () {
       bytes = await pipe(bytes, new DecompressionStream('deflate'));
     }
     const s = JSON.parse(new TextDecoder().decode(bytes));
-    if (!s || typeof s !== 'object' || s.v !== 1 || !s.created) throw new Error('bad');
+    if (!s || typeof s !== 'object') throw new Error('bad');
+    return s;
+  }
+  async function decode(code) {
+    code = String(code || '').trim();
+    const m = code.match(/#move=([A-Za-z0-9_-]+)/); if (m) code = m[1];
+    const s = await unpack(code);
+    if (s.v !== 1 || !s.created) throw new Error('bad');
     return s;
   }
   const base = () => location.origin + location.pathname;
@@ -112,5 +119,5 @@ BB.transfer = (function () {
     return true;
   }
 
-  return { encode, decode, link, sendOpen, receiveOpen, checkIncoming };
+  return { encode, decode, unpack, link, sendOpen, receiveOpen, checkIncoming };
 })();

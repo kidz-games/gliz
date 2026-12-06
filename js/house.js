@@ -247,7 +247,7 @@ BB.house = (function () {
     if (type === 'up') {
       const tap = !H.drag.moved; H.drag = null;
       if (!tap || H.mode === 'place' || BB.ui.blocking()) return;
-      const rec = hitItem(cx, cy);
+      const rec = H.visit ? null : hitItem(cx, cy);
       if (rec) { select(rec); return; }
       if (H.mode === 'sel') { select(null); return; }
       const p = new V3(); if (rayFrom(cx, cy).ray.intersectPlane(PL.floor, p)) H.target = { x: U.clamp(p.x, -4.4, 4.4), z: U.clamp(p.z, -4.4, 4.4) };
@@ -278,12 +278,20 @@ BB.house = (function () {
     if (!H.built) init();
     applyPaint(); rebuildItems(); setAvatar(S().outfit);
     H.player.position.set(2.5, 0, 2.5); H.player.rotation.y = 0.4; H.target = null;
+    dropHost();
+    if (H.visit) {   // visiting a friend: she stands in her house and waves hello
+      const av = BB.avatar.build(H.visit.outfit), g = new THREE.Group(); g.add(av.root);
+      const tag = K.labelSprite([{ t: H.visit.name, s: 0.75 }], { bg: '#ffffff', border: '#ff5fa2', scale: 0.72 }); tag.position.y = 3.15; g.add(tag);
+      g.position.set(-1.2, 0, 1.6); g.rotation.y = 0.75; H.scene.add(g); H.host = { g, av, t: 0 };
+    }
     H.mode = 'view'; H.sel = null; H.rec = null; refreshFp();
     fit();
     if (!H.ui) { H.ui = U.el('div'); H.ui.id = 'hview'; H.ui.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:5'; document.body.appendChild(H.ui); }
     H.ui.style.display = ''; renderUI();
   }
+  function dropHost() { if (H.host) { H.scene.remove(H.host.g); K.disposeTree(H.host.g); H.host = null; } }
   function close() {
+    dropHost();
     if (H.mode === 'place') cancelPlace();
     if (H.sheet) H.sheet.close();
     if (H.ui) H.ui.style.display = 'none';
@@ -300,6 +308,7 @@ BB.house = (function () {
       }
     }
     if (H.av) H.av.update(dt, { speed: sp });
+    if (H.host) { const h = H.host; h.t += dt; const k = h.t % 5; h.av.update(dt, { emote: k < 2.4 ? 'em_wave' : null, emoteT: k }); }
     if (H.pet) {
       const goal = new V3(P.x + 1.1, 0, P.z + 0.8); goal.x = U.clamp(goal.x, -4.4, 4.5); goal.z = U.clamp(goal.z, -4.4, 4.5);
       const d = H.pet.position.distanceTo(goal); H.pet.position.lerp(goal, 1 - Math.exp(-dt * 3));
@@ -332,8 +341,13 @@ BB.house = (function () {
     if (!H.ui) return;
     const name = S().name ? U.esc(S().name) : 'שלי';
     let bar = '', hint = '';
+    if (H.visit) {
+      H.ui.innerHTML = '<div class="htitle">🏠 הבית של ' + U.esc(H.visit.name) + '<div style="font-size:13px;font-weight:500;color:var(--ink2);text-align:center">באת לביקור! 👋 לחצי על הרצפה כדי ללכת</div></div><div class="hbar"><button class="btn w" data-a="visitExit">🚪 חזרה לעיר שלי</button></div>';
+      U.$$('[data-a]', H.ui).forEach(b => b.addEventListener('click', e => { e.stopPropagation(); BB.sfx.click(); BB.visit.close(); }));
+      return;
+    }
     if (H.mode === 'view') {
-      bar = '<button class="btn y" data-a="inv">📦 הדברים שלי</button><button class="btn p" data-a="paint">🎨 צבעים</button><button class="btn w" data-a="exit">🚪 לעיר</button>';
+      bar = '<button class="btn y" data-a="inv">📦 הדברים שלי</button><button class="btn p" data-a="paint">🎨 צבעים</button><button class="btn s" data-a="invite">💌 להזמין</button><button class="btn w" data-a="exit">🚪 לעיר</button>';
       hint = BB.util.isTouch() ? 'לחצי על רהיט כדי להזיז אותו' : 'לחצי על רהיט כדי להזיז אותו · לחצי על הרצפה כדי ללכת';
     } else if (H.mode === 'sel') {
       const wall = def(H.sel).place === 'wall';
@@ -352,6 +366,7 @@ BB.house = (function () {
     if (a === 'inv') inventory();
     else if (a === 'paint') paint();
     else if (a === 'exit') BB.app.closeHouse();
+    else if (a === 'invite') BB.visit.share();
     else if (a === 'move') startMove(H.sel);
     else if (a === 'rot') rotate(H.mode === 'place' ? H.rec : H.sel);
     else if (a === 'store') store(H.sel);

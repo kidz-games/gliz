@@ -60,11 +60,11 @@ BB.ui = (function () {
     if (H && !H.done) hunt = '<div class="hunt" title="מצאי את האותיות בעיר">' + H.word.split('').map((c, k) => '<b class="' + (H.got.indexOf(k) >= 0 ? 'got' : '') + '">' + (H.got.indexOf(k) >= 0 ? U.esc(c.toUpperCase()) : '?') + '</b>').join('') + '</div>';
     U.$('#hud').innerHTML =
       '<div class="top"><div class="chips"><span class="chip name">' + (s.name ? U.esc(s.name) : 'גליז') + '</span><button class="chip coin" data-a="shop" title="מטבעות — לחנות">🪙 <b>' + (s.coins || 0) + '</b></button><span class="chip" title="ימים ברצף">🔥 ' + s.streak.count + '</span><span class="chip" title="רמזים">💡 ' + B.hints + '</span><span class="chip" title="מגנים">🛡️ ' + B.shields + '</span>' + (B.lucky ? '<span class="chip" title="שיעורי מזל">🍀 ' + B.lucky + '</span>' : '') + '</div>' +
-      '<div class="chips">' + (cd ? '<span class="chip">' + cd + '</span>' : '') + '<button class="mini cam" data-a="cam" aria-label="להחזיר את המבט" title="להחזיר את המבט">🧭</button><button class="mini" data-a="worlds" aria-label="עולמות">🌍</button><button class="mini" data-a="settings" aria-label="הגדרות">⚙️</button></div></div>' +
+      '<div class="chips">' + (cd ? '<span class="chip">' + cd + '</span>' : '') + '<button class="mini cam" data-a="cam" aria-label="להחזיר את המבט" title="להחזיר את המבט">🧭</button><button class="mini fr" data-a="friends" aria-label="לשחק עם חברות" title="לשחק עם חברות">👭' + (BB.net && BB.net.live() ? '<span class="badge on">' + Object.keys(BB.net.peers).length + '</span>' : '') + '</button><button class="mini" data-a="worlds" aria-label="עולמות">🌍</button><button class="mini" data-a="settings" aria-label="הגדרות">⚙️</button></div></div>' +
       '<div class="mid"><button class="mission-pill' + (d.complete ? ' done' : '') + '" data-a="missions">' + (d.complete ? '✅ כל המשימות הושלמו!' : '⭐ משימות ' + done + '/' + d.list.length) + '</button>' + hunt + (BB.quest ? BB.quest.hudHtml() : '') + (BB.adv ? BB.adv.hudHtml() : '') + '</div>' +
       '<div class="side"><button class="rbtn" data-a="missions">📋<small>משימות</small></button><button class="rbtn shopb" data-a="shop">🛍️<small>חנות</small></button><button class="rbtn" data-a="wardrobe">👕<small>בגדים</small>' + (freshW ? '<span class="badge">' + freshW + '</span>' : '') + '</button>' +
       '<button class="rbtn" data-a="house">🏠<small>הבית</small>' + (freshF ? '<span class="badge">' + freshF + '</span>' : '') + '</button><button class="rbtn" data-a="progress">📊<small>התקדמות</small></button></div>' +
-      '<div class="act"><button class="emob" data-a="emote" aria-label="תנועה (לחיצה ארוכה: כל התנועות)" title="לחיצה ארוכה: כל התנועות">💃<i></i></button><button id="jumpBtn" data-a="jump" aria-label="קפיצה">⬆️</button></div>' +
+      '<div class="act">' + (BB.net && BB.net.live() ? '<button class="sayb" data-a="phrase" aria-label="להגיד משהו">💬</button>' : '') + '<button class="emob" data-a="emote" aria-label="תנועה (לחיצה ארוכה: כל התנועות)" title="לחיצה ארוכה: כל התנועות">💃<i></i></button><button id="jumpBtn" data-a="jump" aria-label="קפיצה">⬆️</button></div>' +
       '<div class="keys-hint">⌨️ חצים ללכת · רווח לקפוץ · Enter להיכנס · 🖱️ גרירה = לסובב · גלגלת = זום · Q/E לסובב</div>';
     U.$$('[data-a]', U.$('#hud')).forEach(b => { if (b.dataset.a !== 'emote') b.addEventListener('click', e => { e.stopPropagation(); action(b.dataset.a); }); });
     bindEmote(U.$('.emob', U.$('#hud')));
@@ -84,6 +84,8 @@ BB.ui = (function () {
     else if (a === 'quest') BB.quest.showLetter();
     else if (a === 'adv') BB.adv.showStage();
     else if (a === 'cam') BB.town.resetView();
+    else if (a === 'friends') BB.friends.open();
+    else if (a === 'phrase') BB.friends.phrases();
     else if (a === 'shop') BB.shop.open();
   }
   /* ---------- the dance button: tap = your dance, long press (or right click) = all the moves ---------- */
