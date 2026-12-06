@@ -6,7 +6,8 @@ BB.town = (function () {
   const T = {
     scene: null, camera: null, world: null, R: 24, buildings: [], colliders: [], anims: [], npcs: [], letters: [],
     player: null, av: null, pet: null, petAv: null, keys: {}, joy: { x: 0, y: 0, on: false }, target: null, autoEnter: null,
-    vy: 0, grounded: true, emote: null, emoteT: 0, near: null, t: 0, stuck: 0, lastPos: new V3(), bGroup: null, npcGroup: null, hearts: []
+    vy: 0, grounded: true, emote: null, emoteT: 0, near: null, t: 0, stuck: 0, lastPos: new V3(), bGroup: null, npcGroup: null, hearts: [],
+    yaw: 0, zoom: 1, camOff: false, lights: null, night: 0, nightK: 0, stars: null, party: 0, duck: null, duckCool: false, clockTaps: []
   };
   const ray = new THREE.Raycaster(), ground = new THREE.Plane(new V3(0, 1, 0), 0);
 
@@ -38,12 +39,13 @@ BB.town = (function () {
     const sc = T.scene;
     sc.background = K.gradientTex(theme.sky[0], theme.sky[1]);
     sc.fog = new THREE.Fog(theme.sky[1], 60, 140);
-    sc.add(new THREE.HemisphereLight('#ffffff', '#7fb86f', 0.42));
-    sc.add(new THREE.AmbientLight('#ffffff', 0.1));
+    const hemi = new THREE.HemisphereLight('#ffffff', '#7fb86f', 0.42); sc.add(hemi);
+    const amb = new THREE.AmbientLight('#ffffff', 0.1); sc.add(amb);
     const sun = new THREE.DirectionalLight('#fff3df', 0.62); sun.position.set(22, 40, 18); sun.castShadow = true;
     const sz = U.isTouch() ? 1024 : 2048; sun.shadow.mapSize.set(sz, sz);
     const sh = sun.shadow.camera; sh.left = -42; sh.right = 42; sh.top = 42; sh.bottom = -42; sh.near = 1; sh.far = 120; sun.shadow.bias = -0.0008;
     sc.add(sun);
+    T.lights = { hemi, amb, sun, bgDay: sc.background, bgNight: K.gradientTex('#0b1640', '#34457f'), fogDay: new THREE.Color(theme.sky[1]), fogNight: new THREE.Color('#1d2a5c') };
     const water = new THREE.Mesh(new THREE.CircleGeometry(220, 48), K.mat(theme.water)); water.rotation.x = -Math.PI / 2; water.position.y = -0.7; sc.add(water);
     const sand = K.mesh(G.cyl(38.6, 39.8, 1.0, 72), theme.sand, 0, -0.62, 0); sand.receiveShadow = true; sand.castShadow = false; sc.add(sand);
     const isl = K.mesh(G.cyl(36, 37.6, 1.2, 72), K.texMat(grassTex(theme.grass, theme.grass2)), 0, -0.6, 0); isl.receiveShadow = true; isl.castShadow = false; sc.add(isl);
@@ -352,22 +354,37 @@ BB.town = (function () {
     return { x: 0, z: 6 };
   }
   function makeNPCs() {
-    const lines = T.world.npcLines || [];
+    const lines = T.world.npcLines || [], folk = T.world.townfolk || [];
     const r = U.rng('npc' + U.dayKey());
-    for (let i = 0; i < 4; i++) {
-      const av = BB.avatar.build(randomOutfit(r)); const g = new THREE.Group(); g.add(av.root); T.npcGroup.add(g);
+    const people = U.shuffle(folk, r).slice(0, 5), n = people.length || 4;
+    for (let i = 0; i < n; i++) {
+      const p = people[i] || null;
+      const av = BB.avatar.build(p && BB.quest ? BB.quest.looks(p.look) : randomOutfit(r)); const g = new THREE.Group(); g.add(av.root); T.npcGroup.add(g);
       const sp = freeSpot(r, 8, 20); g.position.set(sp.x, 0, sp.z);
       const line = lines.length ? lines[(i + U.dayNum(U.dayKey())) % lines.length] : null;
-      let bub = null;
-      if (line) { bub = K.labelSprite([{ t: line[0], s: 0.85, w: 600 }], { tail: true, scale: 0.85, border: '#d6ccff' }); bub.position.y = 3.6; bub.visible = false; g.add(bub); }
+      let bub = null, tag = null, mk = null;
+      if (line) { bub = K.labelSprite([{ t: line[0], s: 0.85, w: 600 }], { tail: true, scale: 0.85, border: '#d6ccff' }); bub.position.y = 4.0; bub.visible = false; g.add(bub); }
+      if (p) {
+        tag = K.labelSprite([{ t: p.name, s: 0.75 }], { bg: '#ffffff', border: '#d6ccff', scale: 0.72 }); tag.position.y = 3.15; g.add(tag);
+        mk = K.labelSprite([{ t: '💬', s: 0.9 }], { bg: '#ffffff', border: '#7b5cff', scale: 0.72 }); mk.position.y = 3.95; g.add(mk);
+      }
       g.traverse(o => { o.userData.npc = i; });
-      T.npcs.push({ g, av, line, bub, target: null, wait: r() * 3 });
+      T.npcs.push({ g, av, line, bub, tag, mk, p, target: null, wait: r() * 3, party: 0 });
     }
+    refreshChatMarks();
   }
+  function chatState() {
+    const w = BB.S().worlds[T.world.id] = BB.S().worlds[T.world.id] || {}, d = U.dayKey();
+    if (!w.chats || w.chats.date !== d) w.chats = { date: d, done: [] };
+    return w.chats;
+  }
+  const chatDone = n => !n.p || !T.world.chats || chatState().done.includes(n.p.name);
+  function refreshChatMarks() { T.npcs.forEach(n => { if (n.mk) n.mk.visible = !chatDone(n); }); }
   function updateNPCs(dt) {
     T.npcs.forEach(n => {
       let sp = 0;
-      if (n.talk > 0) { n.talk -= dt; n.av.update(dt, { emote: 'em_wave', emoteT: 2 - n.talk }); }
+      if (n.party > 0) { n.party -= dt; n.av.update(dt, { emote: 'em_dance', emoteT: (7 - n.party) % 2.2 }); }
+      else if (n.talk > 0) { n.talk -= dt; n.av.update(dt, { emote: 'em_wave', emoteT: 2 - n.talk }); }
       else {
         if (n.wait > 0) n.wait -= dt;
         else if (!n.target) n.target = freeSpot(Math.random, 7.5, 21);
@@ -378,14 +395,118 @@ BB.town = (function () {
         }
         n.av.update(dt, { speed: sp });
       }
-      if (n.bub) n.bub.visible = n.g.position.distanceTo(T.player.position) < 8;
+      const near = n.g.position.distanceTo(T.player.position);
+      if (n.bub) n.bub.visible = near < 8 && chatDone(n);
+      if (n.mk) n.mk.position.y = 3.95 + Math.sin(T.t * 3 + n.g.position.x) * 0.12;
     });
   }
   function talk(i) {
-    const n = T.npcs[i]; if (!n || !n.line) return;
-    n.talk = 2; n.g.rotation.y = Math.atan2(T.player.position.x - n.g.position.x, T.player.position.z - n.g.position.z);
+    const n = T.npcs[i]; if (!n) return;
+    n.talk = 2; n.target = null; n.wait = 3; n.g.rotation.y = Math.atan2(T.player.position.x - n.g.position.x, T.player.position.z - n.g.position.z);
+    if (!chatDone(n) && BB.quest) { chat(n); return; }
+    if (!n.line) return;
     BB.say(n.line[0]);
-    BB.toast('<span class="en">' + U.esc(n.line[0]) + '</span><br><span style="opacity:.8">' + U.esc(n.line[1]) + '</span>', 3200);
+    BB.toast((n.p ? '<b>' + U.esc(n.p.name) + ':</b> ' : '') + '<span class="en">' + U.esc(n.line[0]) + '</span><br><span style="opacity:.8">' + U.esc(n.line[1]) + '</span>', 3200);
+  }
+  /* A short conversation: she reads what the person says and picks the right answer in English. */
+  function chat(n) {
+    const ch = T.world.chats.make(Math.random, n.p, BB.S().name);
+    let miss = 0;
+    const icon = n.p.f ? '👧' : '👦';
+    const pic = ch.q.pic ? '<div class="qcount">' + Array.from({ length: Math.ceil(ch.q.n / 5) }, (x, k) => '<span class="emo">' + ch.q.pic.repeat(Math.min(5, ch.q.n - k * 5)) + '</span>').join('') + '</div>' : '';
+    BB.quest.dialog({
+      icon, name: n.p.name, en: ch.q.en, he: ch.q.he,
+      extra: pic + '<div class="qopts">' + ch.opts.map((o, k) => '<button class="qopt en" data-o="' + k + '">' + U.esc(o.en) + '</button>').join('') + '</div><p class="qre" style="visibility:hidden">💬 <span class="en">…</span><br><small>…</small></p>',
+      buttons: [{ t: 'ביי 👋', cls: 'w' }],
+      onOpen(api) {
+        U.$$('.qopt', api.el).forEach(b => b.addEventListener('click', () => {
+          const o = ch.opts[+b.dataset.o];
+          if (!o.ok) {
+            miss++; BB.sfx.bad(); b.classList.add('bad'); b.disabled = true;
+            const re = U.$('.qre', api.el); re.style.visibility = ""; re.innerHTML = '💬 <span class="en">' + U.esc(o.re.en) + '</span><br><small>' + U.esc(o.re.he) + '</small>'; BB.say(o.re.en);
+            return;
+          }
+          const st = chatState(); if (!st.done.includes(n.p.name)) st.done.push(n.p.name);
+          const coins = miss ? 2 : 5; BB.coins.add(coins); BB.learn.record(null, miss === 0, 'reading:quests'); BB.store.save();
+          refreshChatMarks(); n.talk = 2.5; BB.sfx.good();
+          api.close(); BB.say(o.re.en);
+          BB.quest.dialog({ icon, name: n.p.name, en: o.re.en, he: o.re.he, extra: '<p class="qgift">🪙 +' + coins + ' מטבעות!</p>', buttons: [{ t: '👋 ביי', cls: 'g' }] });
+        }));
+      }
+    });
+  }
+
+  /* ---------- secrets (3 easter eggs) ---------- */
+  function eggs() { const s = BB.S(); return s.eggs = s.eggs || {}; }
+  function eggFound(id, coins, en, he) {
+    const E = eggs(); if (E[id]) return false;
+    E[id] = Date.now(); BB.coins.add(coins); BB.store.save();
+    BB.sfx.fanfare(); BB.confetti(140);
+    const n = ['duck', 'party', 'night'].filter(k => E[k]).length;
+    BB.quest.dialog({ icon: '🥚', name: 'Secret ' + n + '/3', en, he, extra: '<p class="qgift">🥚 מצאת סוד ' + n + ' מתוך 3! 🪙 +' + coins + '</p>', buttons: [{ t: 'וואו! 🤩', cls: 'g' }] });
+    BB.say(en);
+    return true;
+  }
+  function spawnDuck() {
+    const r = U.rng('duck' + U.dayKey()), p = freeSpot(r, 27, 33), g = new THREE.Group(); g.position.set(p.x, 0, p.z);
+    const gold = K.mat('#ffd43b', { emissive: '#8a6a00' });
+    const body = K.mesh(G.sphere(0.5, 16, 12), gold, 0, 0.45, 0); body.scale.set(1, 0.8, 1.3); g.add(body);
+    g.add(K.mesh(G.sphere(0.3, 14, 10), gold, 0, 0.95, 0.42));
+    const beak = K.mesh(G.cone(0.12, 0.3, 8), '#ff8a3d', 0, 0.92, 0.78); beak.rotation.x = Math.PI / 2; g.add(beak);
+    [1, -1].forEach(k => g.add(K.mesh(G.sphere(0.05, 6, 5), '#2d2250', k * 0.13, 1.02, 0.66)));
+    g.rotation.y = r() * Math.PI * 2; T.scene.add(g); T.duck = g;
+  }
+  function duckTouch() {
+    const E = eggs(), d = U.dayKey();
+    BB.sfx.tone(520, 0.12, 'square', 0.06); BB.sfx.tone(440, 0.16, 'square', 0.06, 0.13);
+    if (eggFound('duck', 50, 'Quack! Quack! You found the golden duck! It hides in a new place every day.', 'קוואק! קוואק! מצאת את הברווז הזהוב! הוא מתחבא כל יום במקום אחר.')) { E.duckDay = d; BB.store.save(); return; }
+    if (E.duckDay !== d) { E.duckDay = d; BB.coins.add(15); BB.store.save(); BB.toast('🦆 Quack! מצאת את הברווז של היום!', 2200); return; }
+    BB.toast('🦆 Quack!', 1000);
+  }
+  function party() {
+    if (T.party > 0) return;
+    T.party = 7; T.npcs.forEach(n => { if (n.g.position.distanceTo(T.player.position) < 16) { n.party = 7; n.target = null; } });
+    [523, 659, 784, 659, 523, 784, 1047].forEach((f, i) => BB.sfx.tone(f, 0.16, 'square', 0.05, i * 0.18));
+    BB.confetti(80);
+    if (!eggFound('party', 30, 'Dance party! Everybody is dancing with you!', 'מסיבת ריקודים! כולם רוקדים איתך!')) BB.toast('🪩 Dance party!', 1600);
+  }
+  function clockTap() {
+    const now = performance.now(); T.clockTaps = T.clockTaps.filter(t => now - t < 3000); T.clockTaps.push(now);
+    BB.sfx.tone(880 - T.clockTaps.length * 90, 0.1, 'triangle', 0.06);
+    if (T.clockTaps.length < 5 || T.night > 0) return;
+    T.clockTaps = []; T.night = 25;
+    [196, 196, 196].forEach((f, i) => BB.sfx.tone(f, 0.6, 'sine', 0.12, i * 0.7));
+    if (!eggFound('night', 30, 'Bong! Bong! Bong! You made the night come! Look at the stars!', 'בונג! בונג! בונג! הבאת את הלילה! תסתכלי על הכוכבים!')) { BB.say('Good night!'); BB.toast('🌙 Good night!', 1800); }
+  }
+  function makeStars() {
+    const n = 500, pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, e = 0.12 + Math.random() * 1.3, R0 = 160; pos[i * 3] = Math.cos(a) * Math.cos(e) * R0; pos[i * 3 + 1] = Math.sin(e) * R0; pos[i * 3 + 2] = Math.sin(a) * Math.cos(e) * R0; }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    T.stars = new THREE.Points(geo, new THREE.PointsMaterial({ color: '#ffffff', size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }));
+    T.stars.visible = false; T.scene.add(T.stars);
+  }
+  function updateSecrets(dt, t, P) {
+    if (T.duck) {
+      T.duck.position.y = Math.abs(Math.sin(t * 2)) * 0.12; T.duck.rotation.y += dt * 0.4;
+      const d = Math.hypot(P.x - T.duck.position.x, P.z - T.duck.position.z);
+      if (d > 3) T.duckCool = false;
+      if (d < 1.5 && !T.duckCool && !BB.ui.blocking()) { T.duckCool = true; duckTouch(); }
+    }
+    if (T.party > 0) {
+      T.party -= dt; T.lights.hemi.color.setHSL((t * 0.6) % 1, 0.9, 0.72);
+      if (T.party <= 0) T.lights.hemi.color.set('#ffffff');
+    }
+    if (T.night > 0) T.night -= dt;
+    const want = T.night > 0 ? 1 : 0;
+    if (Math.abs(T.nightK - want) > 0.001) {
+      T.nightK += (want - T.nightK) * Math.min(1, dt * 1.6); if (Math.abs(T.nightK - want) < 0.002) T.nightK = want;
+      const k = T.nightK, L = T.lights;
+      L.sun.intensity = 0.62 * (1 - 0.8 * k); L.hemi.intensity = 0.42 * (1 - 0.4 * k); L.amb.intensity = 0.1 * (1 - 0.5 * k);
+      T.scene.background = k > 0.5 ? L.bgNight : L.bgDay;
+      T.scene.fog.color.copy(L.fogDay).lerp(L.fogNight, k);
+      if (!T.stars) makeStars();
+      T.stars.visible = k > 0.02; T.stars.material.opacity = k;
+    }
   }
 
   /* ---------- letter hunt ---------- */
@@ -434,6 +555,7 @@ BB.town = (function () {
       if (k.up) mz -= 1; if (k.down) mz += 1; if (k.left) mx -= 1; if (k.right) mx += 1;
       if (T.joy.on) { mx += T.joy.x; mz += T.joy.y; }
     }
+    if (T.yaw) { const c = Math.cos(T.yaw), sn = Math.sin(T.yaw), x0 = mx; mx = c * x0 + sn * mz; mz = -sn * x0 + c * mz; }
     const manual = Math.hypot(mx, mz) > 0.12;
     if (manual) { T.target = null; T.autoEnter = null; }
     else if (T.target) {
@@ -467,8 +589,11 @@ BB.town = (function () {
     for (const B of T.buildings) if (Math.hypot(P.x - B.door.x, P.z - B.door.z) < 2.4) { near = B; break; }
     if (near !== T.near) { T.near = near; BB.ui.prompt(near ? near.b : null); }
     if (near && T.autoEnter === near) { T.autoEnter = null; T.target = null; BB.app.enterBuilding(near); }
-    updateNPCs(dt); updateHunt(t);
+    updateNPCs(dt); updateHunt(t); updateSecrets(dt, t, P);
     if (BB.quest) BB.quest.tick(dt, P);
+    if (BB.adv) BB.adv.tick(dt, P);
+    const off = Math.abs(T.yaw) > 0.05 || Math.abs(T.zoom - 1) > 0.05;
+    if (off !== T.camOff) { T.camOff = off; document.body.classList.toggle('camoff', off); }
     T.hearts = T.hearts.filter(h => { h.userData.life -= dt; h.position.y += dt * 1.6; h.material.opacity = Math.max(0, h.userData.life); if (h.userData.life <= 0) { T.scene.remove(h); return false; } return true; });
     T.anims.forEach(f => f(t, dt));
     camUpdate(dt);
@@ -499,15 +624,22 @@ BB.town = (function () {
       setGhost(B, k < 0.97 && d < B.rad);
     }
   }
+  /* The camera orbits the player: yaw = turn around her, zoom = closer / farther. */
   function camUpdate(dt, snap) {
     const portrait = innerWidth / innerHeight < 0.8;
-    const off = portrait ? new V3(0, 21, 21) : new V3(0, 15.5, 16.5);
-    const P = T.player.position, tgt = new V3(P.x, 0, P.z).add(off);
-    if (snap) T.camera.position.copy(tgt); else T.camera.position.lerp(tgt, 1 - Math.exp(-dt * 5));
-    T.camera.lookAt(P.x, 1 + P.y * 0.3, P.z - (portrait ? 2 : 4));
+    const h = (portrait ? 21 : 15.5) * T.zoom, dist = (portrait ? 21 : 16.5) * T.zoom, look = portrait ? 2 : 4;
+    const c = Math.cos(T.yaw), sn = Math.sin(T.yaw);
+    const P = T.player.position, tgt = new V3(P.x + sn * dist, h, P.z + c * dist);
+    if (snap) T.camera.position.copy(tgt); else T.camera.position.lerp(tgt, 1 - Math.exp(-dt * 7));
+    T.camera.lookAt(P.x - sn * look, 1 + P.y * 0.3, P.z - c * look);
   }
+  function rotate(d) { let y = T.yaw + d; while (y > Math.PI) y -= Math.PI * 2; while (y < -Math.PI) y += Math.PI * 2; T.yaw = y; }
+  function zoomBy(f) { T.zoom = U.clamp(T.zoom * f, 0.45, 1.45); }
+  function resetView() { T.yaw = 0; T.zoom = 1; saveCam(); }
+  function saveCam() { const st = BB.S().settings; st.cam = { yaw: +T.yaw.toFixed(3), zoom: +T.zoom.toFixed(3) }; BB.store.save(); }
   function emote(id) {
     if (!id) return; T.emote = id; T.emoteT = 0;
+    if (['em_dance', 'em_spin', 'em_cheer', 'em_clap'].includes(id) && T.npcs.some(n => n.g.position.distanceTo(T.player.position) < 6)) party();
     if (id === 'em_hearts') for (let i = 0; i < 6; i++) { const h = K.labelSprite([{ t: '💖', s: 1 }], { bg: 'rgba(0,0,0,0)', scale: 0.8 }); h.material.transparent = true; h.position.copy(T.player.position).add(new V3(U.rand(-1, 1), 3 + i * 0.3, U.rand(-1, 1))); h.userData.life = 1.6 + i * 0.1; T.scene.add(h); T.hearts.push(h); }
     BB.sfx.pop();
   }
@@ -517,10 +649,12 @@ BB.town = (function () {
   function tap(cx, cy) {
     const ndc = new THREE.Vector2(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1);
     ray.setFromCamera(ndc, T.camera);
-    const hits = ray.intersectObjects([T.npcGroup, T.bGroup], true);
+    const hits = ray.intersectObjects([T.npcGroup, T.bGroup].concat(BB.adv && BB.adv._A.gGroup ? [BB.adv._A.gGroup] : []), true);
     for (const h of hits) {
       let o = h.object;
       if (o.userData.npc != null) { talk(o.userData.npc); return; }
+      if (o.userData.adv && BB.adv) { BB.adv.walkToGiver(o.userData.adv); BB.sfx.click(); return; }
+      if (o.userData.bid === 'clock') clockTap();
       if (o.userData.bid) { const B = T.buildings.find(x => x.b.id === o.userData.bid); if (B) { walkTo(B.door.x, B.door.z, B); marker(B.door.x, B.door.z); BB.sfx.click(); return; } }
     }
     const p = new V3(); if (ray.ray.intersectPlane(ground, p)) { walkTo(p.x, p.z, null); marker(p.x, p.z); }
@@ -535,16 +669,19 @@ BB.town = (function () {
   function load(world) {
     init();
     T.world = world; T.buildings = []; T.colliders = []; T.anims = []; T.npcs = []; T.letters = []; T.near = null; T.hearts = [];
+    T.stars = null; T.night = 0; T.nightK = 0; T.party = 0; T.duck = null;
     T.bGroup = new THREE.Group(); T.scene.add(T.bGroup); T.npcGroup = new THREE.Group(); T.scene.add(T.npcGroup);
     env(world.theme);
     T.R = world.ringRadius || 24;
     world.buildings.forEach((b, i) => T.buildings.push(makeBuilding(b, i, world.buildings.length)));
-    nature(); makeNPCs();
+    nature(); makeNPCs(); spawnDuck();
+    const cam = BB.S().settings.cam; if (cam) { T.yaw = cam.yaw || 0; T.zoom = cam.zoom || 1; }
     T.player.position.set(0, 0, 6); T.player.rotation.y = Math.PI;
     setAvatar(BB.S().outfit);
     camUpdate(0, true);
     spawnHunt(); refreshMarkers();
     if (BB.quest) BB.quest.spawn();
+    if (BB.adv) { BB.adv.spawnGivers(); BB.adv.spawn(); }
   }
   function refreshMarkers() {
     const st = BB.app.missionState();
@@ -566,7 +703,7 @@ BB.town = (function () {
   function placeAtDoor(bid) { const B = T.buildings.find(x => x.b.id === bid); if (!B) return; const dir = B.door.clone().normalize(); T.player.position.set(B.door.x - dir.x * 1.6, 0, B.door.z - dir.z * 1.6); T.player.rotation.y = Math.atan2(-dir.x, -dir.z); camUpdate(0, true); }
 
   return {
-    T, load, update, resize, setAvatar, refreshMarkers, spawnHunt, tap, emote, jump, walkTo, placeAtDoor, placePos, randomOutfit,
+    T, load, update, resize, setAvatar, refreshMarkers, spawnHunt, tap, emote, jump, walkTo, placeAtDoor, placePos, randomOutfit, rotate, zoomBy, resetView, saveCam, refreshChatMarks,
     get scene() { return T.scene; }, get camera() { return T.camera; }
   };
 })();

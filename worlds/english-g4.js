@@ -557,6 +557,197 @@
     }
   };
 
+  /* ---------- adventures: quest-givers in the town (engine: js/adventure.js) ---------- */
+  const SPOTS = ['school', 'cafe', 'park', 'cinema', 'boutique', 'clock', 'numbers', 'letters', 'sounds', 'family', 'post', 'tower', 'home'];
+  const PLACE = {
+    school: ['the School', 'בית הספר', 'the place where children learn', 'המקום שבו ילדים לומדים'],
+    cafe: ['the Restaurant', 'המסעדה', 'the place where we cook and eat', 'המקום שבו מבשלים ואוכלים'],
+    cinema: ['the Cinema', 'הקולנוע', 'the place where we watch movies', 'המקום שבו רואים סרטים'],
+    boutique: ['the Boutique', 'חנות הבגדים', 'the shop where we buy clothes', 'החנות שבה קונים בגדים'],
+    clock: ['the Clock Tower', 'מגדל השעון', 'the tower with the big clock', 'המגדל עם השעון הגדול'],
+    post: ['the Post Office', 'הדואר', 'the place where we send letters', 'המקום שממנו שולחים מכתבים'],
+    letters: ['the ABC Library', 'ספריית האותיות', 'the place with letters and books', 'המקום עם האותיות והספרים'],
+    family: ['the Family House', 'בית המשפחה', 'the green house of the family', 'הבית הירוק של המשפחה'],
+    home: ['your house', 'הבית שלך', 'your pink house', 'הבית הוורוד שלך']
+  };
+  const aan = w => (/^[aeiou]/.test(w) ? 'an ' : 'a ') + w;
+  const andList = (a, last) => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' ' + (last || 'and') + ' ' + a[a.length - 1];
+  const heAnd = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' ו' + a[a.length - 1];
+  const SCH = [['pencil', '✏️', 'עיפרון'], ['pen', '🖊️', 'עט'], ['book', '📖', 'ספר'], ['notebook', '📓', 'מחברת'], ['ruler', '📏', 'סרגל'], ['bag', '🎒', 'תיק']];
+  const OTH = [['apple', '🍎', 'תפוח'], ['sock', '🧦', 'גרב'], ['hat', '👒', 'כובע'], ['banana', '🍌', 'בננה'], ['umbrella', '☂️', 'מטרייה'], ['cake', '🎂', 'עוגה']];
+
+  const adventures = [
+    { id: 'supplies', at: 'school', emoji: '✏️', title: 'הרשימה של המורה', giver: { name: 'Ms. Lee', icon: '👩‍🏫' },
+      outfit: () => BB.quest.looks('teacher'),
+      hello: { en: 'Hello! I am Ms. Lee, the teacher. My class needs some things for school. Can you help me?', he: 'שלום! אני גברת לי, המורה. הכיתה שלי צריכה כמה דברים לבית הספר. תוכלי לעזור לי?' },
+      doneLine: 'הבאת למורה את כל הדברים מהרשימה!',
+      make(r) {
+        const sch = U.shuffle(SCH, r), oth = U.shuffle(OTH, r);
+        const lines = (thanks) => ({
+          extra: { en: 'Thank you, but the {x} is not on my list. I put it back.', he: 'תודה, אבל ה{x} לא ברשימה שלי. החזרתי למקום.' },
+          missing: { en: 'Good! But I still need the {x}.', he: 'יופי! אבל אני עדיין צריכה גם {x}.' }, thanks
+        });
+        const stage = (need, dec, first) => {
+          const spots = U.shuffle(SPOTS.filter(s => s !== 'school'), r); let k = 0;
+          const it = (a, role) => ({ kind: 'item', id: a[0], en: a[0], he: a[2], icon: a[1], role, at: spots[k++], side: k % 2 ? 1 : -1 });
+          const objs = U.shuffle(need.map(a => it(a, 'target')).concat(dec.map(a => it(a, 'decoy'))), r);
+          return {
+            goal: 'collect', need: need.map(a => a[0]), objs, learn: 'w:' + need[0][0],
+            intro: { en: (first ? 'Please bring me ' : 'Now I need ') + andList(need.map(a => aan(a[0]))) + '. They are in the town!', he: (first ? 'בבקשה תביאי לי ' : 'עכשיו אני צריכה ') + heAnd(need.map(a => a[2])) + '. הם נמצאים בעיר!' },
+            short: 'Bring: ' + need.map(a => a[0]).join(', '),
+            lines: lines(first ? { en: 'Thank you! That is just what I need!', he: 'תודה! זה בדיוק מה שאני צריכה!' } : { en: 'Thank you very much! Now my class is ready!', he: 'תודה רבה! עכשיו הכיתה שלי מוכנה!' })
+          };
+        };
+        return [stage([sch[0], sch[1]], [sch[2], oth[0]], true), stage([sch[2], sch[3], sch[4]], [sch[5], oth[1], oth[2]], false)];
+      } },
+
+    { id: 'days', at: 'clock', emoji: '🕰️', title: 'השעון המבולבל', giver: { name: 'Mr. Tick', icon: '👴' },
+      outfit: () => Object.assign(BB.quest.looks('oldM'), { face: 'fc_round' }),
+      hello: { en: 'Oh no! My big clock is broken, and the days are all mixed up! Can you help me find the right days?', he: 'אוי לא! השעון הגדול שלי התקלקל, וכל הימים התבלבלו! תעזרי לי למצוא את הימים הנכונים?' },
+      doneLine: 'סידרת את ימי השבוע של מר טיק!',
+      make(r) {
+        const spots = U.shuffle(SPOTS.filter(s => s !== 'clock' && s !== 'home'), r).slice(0, 7);
+        const used = [], out = [];
+        for (let k = 0; k < 3; k++) {
+          let after, ref, ans;
+          for (let t = 0; t < 30; t++) { after = r() < 0.5; ref = after ? ri(r, 0, 5) : ri(r, 1, 6); ans = after ? ref + 1 : ref - 1; if (!used.includes(ans)) break; }
+          used.push(ans);
+          const objs = DAYS.map((d, i) => ({ kind: 'sign', icon: '📅', label: d[0], color: '#4d7dff', at: spots[i], side: 1, role: i === ans ? 'target' : 'decoy',
+            say: i === ans ? { en: 'Yes! ' + d[0] + ' is the day ' + (after ? 'after ' : 'before ') + DAYS[ref][0] + '! Ding dong!', he: 'נכון! ' + d[1] + ' הוא היום ש' + (after ? 'אחרי ' : 'לפני ') + DAYS[ref][1] + '! דינג דונג!' }
+              : { en: 'This is ' + d[0] + '. Read the clue again!', he: 'זה ' + d[1] + '. קראי שוב את הרמז!' } }));
+          const clue = 'the day ' + (after ? 'after ' : 'before ') + DAYS[ref][0];
+          out.push({ goal: 'touch', objs, learn: null,
+            intro: { en: (k ? 'Good! Now go to ' : 'Go to ') + clue + '. Find the sign in the town!', he: (k ? 'יופי! עכשיו לכי ' : 'לכי ') + 'ליום ש' + (after ? 'אחרי ' : 'לפני ') + DAYS[ref][1] + '. מצאי את השלט בעיר!' },
+            short: 'Go to ' + clue });
+        }
+        return out;
+      } },
+
+    { id: 'family', at: 'family', emoji: '👵', title: 'המשפחה של טום', giver: { name: 'Tom', icon: '👦' },
+      outfit: () => BB.quest.looks('boy'),
+      hello: { en: 'Help! I am Tom. My family is lost in the town! Can you find them?', he: 'הצילו! אני טום. המשפחה שלי הלכה לאיבוד בעיר! תוכלי למצוא אותם?' },
+      doneLine: 'מצאת את כל המשפחה של טום!',
+      make(r) {
+        const WHO = [{ en: 'grandma', he: 'סבתא שלי', the: 'הסבתא', look: 'oldF', f: 1, lab: 'Grandma' }, { en: 'grandpa', he: 'סבא שלי', the: 'הסבא', look: 'oldM', f: 0, lab: 'Grandpa' },
+          { en: 'sister', he: 'אחותי', the: 'האחות', look: 'girl', f: 1, lab: 'Sister' }, { en: 'brother', he: 'אחי', the: 'האח', look: 'boy', f: 0, lab: 'Brother' }];
+        const FEAT = [['a hat', 'hat', 'כובע', o => { o.head = 'hd_sunhat'; o.headColor = '#ffd43b'; }], ['glasses', 'glasses', 'משקפיים', o => { o.face = 'fc_round'; }], ['a bag', 'bag', 'תיק', o => { o.back = 'bk_bag'; o.backColor = '#7b5cff'; }]];
+        const has = m => FEAT.filter((x, i) => m & (1 << i)), no = m => FEAT.filter((x, i) => !(m & (1 << i)));
+        const desc = (m, P, heP) => {
+          const y = has(m), n = no(m);
+          const en = (y.length ? P + ' ' + (P === 'I' ? 'have ' : 'has ') + andList(y.map(x => x[0])) + '. ' : '') + (n.length ? P + ' ' + (P === 'I' ? 'have ' : 'has ') + andList(n.map(x => 'no ' + x[1])) + '.' : '');
+          const he = (y.length ? 'יש ' + heP + ' ' + heAnd(y.map(x => x[2])) + '. ' : '') + (n.length ? 'אין ' + heP + ' ' + n.map(x => x[2]).join(' וגם לא ') + '.' : '');
+          return { en: en.trim(), he: he.trim() };
+        };
+        const who = U.shuffle(WHO, r).slice(0, 3);
+        return who.map((w, k) => {
+          const masks = U.shuffle([1, 2, 4, 3, 5, 6], r), tm = masks[0];
+          const others = U.shuffle([0, 1, 2, 3, 4, 5, 6, 7].filter(m => m !== tm), r).slice(0, 2);
+          const spots = U.shuffle(SPOTS.filter(s => s !== 'family'), r);
+          const P = w.f ? 'She' : 'He', heP = w.f ? 'לה' : 'לו';
+          const objs = [tm].concat(others).map((m, i) => {
+            const o = BB.quest.looks(w.look); o.head = 'hd_none'; o.face = 'fc_none'; o.back = 'bk_none'; has(m).forEach(x => x[3](o));
+            const me = desc(m, 'I', 'לי');
+            return { kind: 'npc', label: w.lab, outfit: o, at: spots[i], side: i % 2 ? -1 : 1, role: i === 0 ? 'target' : 'decoy', icon: w.f ? '👩' : '👨',
+              say: i === 0 ? { en: 'Yes! I am Tom\'s ' + w.en + '! Thank you!', he: 'כן! אני ' + w.the + ' של טום! תודה!' }
+                : { en: 'Hello! ' + me.en + ' I am not Tom\'s ' + w.en + '!', he: 'שלום! ' + me.he + ' אני לא ' + w.the + ' של טום!' } };
+          });
+          const d = desc(tm, P, heP);
+          return { goal: 'touch', objs: U.shuffle(objs, r), learn: 'w:' + w.en,
+            intro: { en: (k ? 'Thank you! Now find my ' : 'Please find my ') + w.en + '. ' + d.en, he: (k ? 'תודה! עכשיו מצאי את ' : 'בבקשה מצאי את ') + w.he + '. ' + d.he },
+            short: 'Find Tom\'s ' + w.en };
+        });
+      } },
+
+    { id: 'treasure', at: 'park', emoji: '🗺️', title: 'מפת האוצר', giver: { name: 'Captain Max', icon: '🏴‍☠️' },
+      outfit: () => Object.assign(BB.quest.looks('oldM'), { head: 'hd_bandana', headColor: '#e8344e' }),
+      hello: { en: 'Ahoy! I am Captain Max. I hid my treasure in the town, but I forgot where! Read my clues and find it!', he: 'אהוי! אני קפטן מקס. החבאתי את האוצר שלי בעיר, אבל שכחתי איפה! קראי את הרמזים שלי ומצאי אותו!' },
+      doneLine: 'מצאת את האוצר של קפטן מקס!',
+      make(r) {
+        const pl = U.shuffle(Object.keys(PLACE), r), a = pl[0], b = pl[1], c = pl[2];
+        const paper = (at, side) => ({ kind: 'sign', icon: '📜', at, side, role: 'decoy', color: '#c98a5e', say: { en: 'This is just an old paper. It is not a clue! Read again.', he: 'זה סתם נייר ישן, לא רמז! קראי שוב.' } });
+        return [
+          { goal: 'touch', learn: null, short: 'Clue 1: next to ' + PLACE[a][0],
+            intro: { en: 'The first clue is next to ' + PLACE[a][0] + '. Go and find it!', he: 'הרמז הראשון נמצא ליד ' + PLACE[a][1] + '. לכי למצוא אותו!' },
+            objs: [{ kind: 'sign', icon: '📜', label: 'Clue 1', at: a, side: 1, role: 'target', color: '#ff8a3d', say: { en: 'You found clue 1! It says: "Go to ' + PLACE[b][2] + '."', he: 'מצאת את רמז 1! כתוב בו: "לכי אל ' + PLACE[b][3] + '."' } }, paper(pl[3], -1), paper(pl[4], 1)] },
+          { goal: 'touch', learn: null, short: 'Clue 2: ' + PLACE[b][2],
+            intro: { en: 'Clue 2: Go to ' + PLACE[b][2] + '.', he: 'רמז 2: לכי אל ' + PLACE[b][3] + '.' },
+            objs: [{ kind: 'sign', icon: '📜', label: 'Clue 2', at: b, side: -1, role: 'target', color: '#ff8a3d', say: { en: 'You found clue 2! It says: "The treasure is next to ' + PLACE[c][2] + '."', he: 'מצאת את רמז 2! כתוב בו: "האוצר נמצא ליד ' + PLACE[c][3] + '."' } }, paper(pl[5], 1), paper(pl[6], -1)] },
+          { goal: 'touch', learn: null, reward: 30, short: 'Treasure: ' + PLACE[c][2],
+            intro: { en: 'Last clue: The treasure is next to ' + PLACE[c][2] + '.', he: 'רמז אחרון: האוצר נמצא ליד ' + PLACE[c][3] + '.' },
+            objs: [{ kind: 'sign', icon: '💰', label: 'Treasure', at: c, side: 1, role: 'target', color: '#ffd43b', say: { en: 'The treasure! Gold coins for you! Thank you!', he: 'האוצר! מטבעות זהב בשבילך! תודה!' } },
+              { kind: 'sign', icon: '📦', at: pl[7], side: -1, role: 'decoy', color: '#c98a5e', say: { en: 'This box is empty! The treasure is not here. Read the clue again.', he: 'הקופסה הזאת ריקה! האוצר לא כאן. קראי שוב את הרמז.' } }] }
+        ];
+      } }
+  ];
+
+  /* ---------- townspeople you can talk to (short English conversations) ---------- */
+  const townfolk = [{ name: 'Maya', f: 1, look: 'girl' }, { name: 'Ben', f: 0, look: 'boy' }, { name: 'Lily', f: 1, look: 'girl' }, { name: 'Sam', f: 0, look: 'boy' }, { name: 'Emma', f: 1, look: 'girl' }, { name: 'Dan', f: 0, look: 'boy' }];
+  const ok = (en, re) => ({ en, ok: true, re }), no = (en, re) => ({ en, ok: false, re });
+  const CHATS = [
+    c => ({ q: { en: 'Hi! I am ' + c.npc.name + '. What is your name?', he: 'היי! אני ' + c.npc.name + '. איך קוראים לך?' }, opts: [
+      ok('My name is ' + c.me + '.', { en: 'Nice to meet you, ' + c.me + '!', he: 'נעים להכיר, ' + c.me + '!' }),
+      no('It is Monday.', { en: 'Ha ha! But what is your name?', he: 'חה חה! אבל איך קוראים לך?' }),
+      no('I am a book.', { en: 'A book? Ha ha! You are funny!', he: 'ספר? חה חה! את מצחיקה!' })] }),
+    c => { const t = c.today, a = (t + 2) % 7, b = (t + 4) % 7;
+      return { q: { en: 'What day is it today?', he: 'איזה יום היום?' }, opts: [
+        ok('It is ' + DAYS[t][0] + '.', { en: 'Yes! Today is ' + DAYS[t][0] + '!', he: 'נכון! היום ' + DAYS[t][1] + '!' }),
+        no('It is ' + DAYS[a][0] + '.', { en: 'No, today is not ' + DAYS[a][0] + '. Think again!', he: 'לא, היום זה לא ' + DAYS[a][1] + '. תחשבי שוב!' }),
+        no('It is ' + DAYS[b][0] + '.', { en: 'No, today is not ' + DAYS[b][0] + '. Think again!', he: 'לא, היום זה לא ' + DAYS[b][1] + '. תחשבי שוב!' })] }; },
+    c => { const f = U.pick([['a sandwich', 'כריך'], ['an apple', 'תפוח'], ['a banana', 'בננה']], c.r);
+      return { q: { en: 'I am so hungry!', he: c.npc.f ? 'אני כל כך רעבה!' : 'אני כל כך רעב!' }, opts: [
+        ok('Here is ' + f[0] + '.', { en: 'Yummy! Thank you!', he: 'טעים! תודה!' }),
+        no('Here is a ruler.', { en: 'A ruler? I can\'t eat a ruler!', he: 'סרגל? אי אפשר לאכול סרגל!' }),
+        no('Here is a sock.', { en: 'A sock? Yuck! I can\'t eat a sock!', he: 'גרב? איכס! אי אפשר לאכול גרב!' })] }; },
+    c => ({ q: { en: 'I am thirsty!', he: c.npc.f ? 'אני צמאה!' : 'אני צמא!' }, opts: [
+      ok(U.pick(['Here is some water.', 'Here is some juice.'], c.r), { en: 'Thank you! Now I am not thirsty.', he: c.npc.f ? 'תודה! עכשיו אני לא צמאה.' : 'תודה! עכשיו אני לא צמא.' }),
+      no('Here is a coat.', { en: 'A coat? I want to drink!', he: 'מעיל? אני רוצה לשתות!' }),
+      no('Here is a book.', { en: 'A book? I can\'t drink a book!', he: 'ספר? אי אפשר לשתות ספר!' })] }),
+    c => ({ q: { en: 'Brrr! It is cold today!', he: 'ברררר! קר היום!' }, opts: [
+      ok('Put on your coat.', { en: 'Good idea! Now I am warm.', he: 'רעיון טוב! עכשיו חם לי.' }),
+      no('Eat a banana.', { en: 'A banana? I am still cold!', he: 'בננה? עדיין קר לי!' }),
+      no('Take your ruler.', { en: 'A ruler can\'t make me warm!', he: 'סרגל לא יחמם אותי!' })] }),
+    c => ({ q: { en: 'Oh no! It is raining!', he: 'אוי לא! יורד גשם!' }, opts: [
+      ok('Take your umbrella.', { en: 'Thank you! Now I am not wet.', he: c.npc.f ? 'תודה! עכשיו אני לא רטובה.' : 'תודה! עכשיו אני לא רטוב.' }),
+      no('Take your pencil.', { en: 'A pencil? I am wet!', he: 'עיפרון? אני ' + (c.npc.f ? 'רטובה' : 'רטוב') + '!' }),
+      no('Eat your lunch.', { en: 'Lunch? But it is raining on me!', he: 'ארוחת צהריים? אבל יורד עליי גשם!' })] }),
+    c => { const n = ri(c.r, 12, 20), it = U.pick([['apples', '🍎', 'תפוחים'], ['pencils', '✏️', 'עפרונות'], ['cookies', '🍪', 'עוגיות']], c.r), w = n === 20 ? n - 2 : n + 1, v = n === 12 ? n + 2 : n - 1;
+      return { q: { en: 'How many ' + it[0] + ' do I have?', he: 'כמה ' + it[2] + ' יש לי?', pic: it[1], n }, opts: [
+        ok(NUMW[n][0].toUpperCase() + NUMW[n].slice(1) + '.', { en: 'Yes! I have ' + NUMW[n] + ' ' + it[0] + '!', he: 'נכון! יש לי ' + n + ' ' + it[2] + '!' }),
+        no(NUMW[w][0].toUpperCase() + NUMW[w].slice(1) + '.', { en: 'No, count again!', he: 'לא, ספרי שוב!' }),
+        no(NUMW[v][0].toUpperCase() + NUMW[v].slice(1) + '.', { en: 'No, count again!', he: 'לא, ספרי שוב!' })] }; },
+    c => { const d = ri(c.r, 1, 5);
+      return { q: { en: 'My party is on the day after ' + DAYS[d][0] + '. When is my party?', he: 'המסיבה שלי ביום שאחרי ' + DAYS[d][1] + '. מתי המסיבה?' }, opts: [
+        ok('On ' + DAYS[d + 1][0] + '.', { en: 'Yes! Come to my party!', he: 'נכון! תבואי למסיבה שלי!' }),
+        no('On ' + DAYS[d - 1][0] + '.', { en: 'No, that is the day before!', he: 'לא, זה היום שלפני!' }),
+        no('On ' + DAYS[d][0] + '.', { en: 'No, it is the day after ' + DAYS[d][0] + '!', he: 'לא, זה ביום שאחרי ' + DAYS[d][1] + '!' })] }; },
+    c => ({ q: { en: 'My mother has a mother. Who is she?', he: 'לאמא שלי יש אמא. מי היא?' }, opts: [
+      ok('She is your grandma.', { en: 'Yes! I love my grandma!', he: 'נכון! אני ' + (c.npc.f ? 'אוהבת' : 'אוהב') + ' את סבתא שלי!' }),
+      no('She is your sister.', { en: 'No! My sister is a little girl!', he: 'לא! אחותי ילדה קטנה!' }),
+      no('He is your brother.', { en: 'No! She is not a boy!', he: 'לא! היא לא בן!' })] }),
+    c => ({ q: { en: 'I want to write. What do I need?', he: 'אני ' + (c.npc.f ? 'רוצה' : 'רוצה') + ' לכתוב. מה אני ' + (c.npc.f ? 'צריכה' : 'צריך') + '?' }, opts: [
+      ok(U.pick(['A pencil.', 'A pen.'], c.r), { en: 'Yes! Thank you!', he: 'כן! תודה!' }),
+      no('A hat.', { en: 'I can\'t write with a hat!', he: 'אי אפשר לכתוב עם כובע!' }),
+      no('A cake.', { en: 'Yummy, but I can\'t write with a cake!', he: 'טעים, אבל אי אפשר לכתוב עם עוגה!' })] }),
+    c => ({ q: { en: 'I am going to a party. What do I wear?', he: 'אני ' + (c.npc.f ? 'הולכת' : 'הולך') + ' למסיבה. מה ללבוש?' }, opts: [
+      ok(c.npc.f ? 'A nice dress.' : 'A new shirt.', { en: 'Good idea! Thank you!', he: 'רעיון טוב! תודה!' }),
+      no('A pencil case.', { en: 'Ha ha! I can\'t wear a pencil case!', he: 'חה חה! אי אפשר ללבוש קלמר!' }),
+      no('A sandwich.', { en: 'A sandwich? That is for lunch!', he: 'כריך? זה לארוחת צהריים!' })] }),
+    c => ({ q: { en: 'Where do you learn English?', he: 'איפה את לומדת אנגלית?' }, opts: [
+      ok('At school.', { en: 'Me too! I like my teacher.', he: 'גם אני! אני ' + (c.npc.f ? 'אוהבת' : 'אוהב') + ' את המורה שלי.' }),
+      no('At the vet.', { en: 'At the vet? Ha ha! The vet is for animals!', he: 'אצל הווטרינר? חה חה! הווטרינר זה לחיות!' }),
+      no('In the oven.', { en: 'In the oven? Ha ha! You are so funny!', he: 'בתנור? חה חה! את כל כך מצחיקה!' })] }),
+    c => ({ q: { en: 'I like cookies. Do you like cookies?', he: 'אני ' + (c.npc.f ? 'אוהבת' : 'אוהב') + ' עוגיות. את אוהבת עוגיות?' }, opts: [
+      ok('Yes, I do!', { en: 'Me too! Cookies are yummy!', he: 'גם אני! עוגיות טעימות!' }),
+      ok('No, I don\'t.', { en: 'Okay! More cookies for me! Ha ha!', he: 'בסדר! יותר עוגיות בשבילי! חה חה!' })] })
+  ];
+  const chats = {
+    make(r, npc, me) {
+      const c = { r, npc, me: me || 'Gliz', today: new Date().getDay() };
+      const ch = U.pick(CHATS, r)(c); ch.opts = U.shuffle(ch.opts, r); return ch;
+    },
+    bye: [{ en: 'See you later!', he: 'נתראה אחר כך!' }, { en: 'Have a nice day!', he: 'שיהיה לך יום נעים!' }, { en: 'Bye bye!', he: 'ביי ביי!' }]
+  };
+
   /* ---------- the town ---------- */
   const buildings = [
     { id: 'tower', shape: 'castle', color: '#ece8ff', roof: '#7b5cff', prop: 'star', emoji: '🏆', name: { en: 'Test Castle', he: 'טירת המבחן' }, mock: true, desc: 'מבחן ניסיון: 10 שאלות מכל הנושאים, בדיוק כמו במבחן האמיתי. כאן רואים מה כבר יודעים ומה צריך לתרגל.' },
@@ -614,7 +805,7 @@
   BB.registerWorld({
     id: 'english-g4', name: 'גליז — אנגלית', sub: 'מבחן מחצית שכבה ד׳ · 20-24/12', emoji: '🇬🇧', lang: 'en-US', testDate: '2026-12-20',
     theme: { sky: ['#6ec8ff', '#d9f2ff'], water: '#4cc3f5', sand: '#ffe2a1', grass: '#8ddf78', grass2: '#7bd067', path: '#f7d9a8', trees: ['#5fd36a', '#4cc35d', '#7be07f', '#ffb3d1', '#ffd1e6', '#ffb347'] },
-    ringRadius: 24, buildings, topics, dailyPlan, mockTest, weakList, kitchen, errands,
+    ringRadius: 24, buildings, topics, dailyPlan, mockTest, weakList, kitchen, errands, adventures, townfolk, chats,
     npcLines: [
       ['Hi! I like cookies!', 'היי! אני אוהבת עוגיות!'], ['It is a sunny day!', 'זה יום שמשי!'], ['Where is my umbrella?', 'איפה המטרייה שלי?'], ['I am thirsty. I want water!', 'אני צמא. אני רוצה מים!'],
       ['My brother has a big bag.', 'לאח שלי יש תיק גדול.'], ['Let\'s go to the shop!', 'בואי נלך לחנות!'], ['I am wearing a new hat!', 'אני לובשת כובע חדש!'], ['We eat lunch at home.', 'אנחנו אוכלים ארוחת צהריים בבית.'],

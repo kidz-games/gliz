@@ -70,3 +70,13 @@ A world can also provide quests. If it doesn't, the buildings just stay quizzes.
   - `short(spec)` and `numWord(n)`.
 
   Places are building ids or `'fountain'`.
+- **Adventures (people with ❗ in the town):** an `adventures` array in the world (engine: `js/adventure.js`). Each adventure is
+  `{ id, at, emoji, title, giver: { name, icon }, outfit(), hello: { en, he }, doneLine, make(rng, { name }) }`.
+  - `at` is the building the giver stands next to.
+  - `make` returns a list of stages. Each stage is `{ goal, objs, intro: { en, he }, short, learn, reward?, lines? }`.
+  - `goal: 'collect'`: she picks up items and brings them back to the giver. Add `need` (item ids) and `lines: { extra, missing, thanks }` (`{x}` is replaced with the item's name).
+  - `goal: 'touch'`: she finds the one object whose `role` is `'target'`. Objects with `role: 'decoy'` count as a mistake and say their `say`.
+  - An object is `{ kind: 'item' | 'sign' | 'npc', role, at, side, icon, label?, en?, he?, say?, look? }`.
+- **Chats (💬 above people):** a `townfolk` list `[{ name, f, look }]` (who walks in the town) and
+  `chats: { make(rng, person, playerName) → { q: { en, he, pic?, n? }, opts: [{ en, ok, re: { en, he } }] }, bye }`.
+  Each person can be chatted with once a day.

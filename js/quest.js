@@ -66,6 +66,7 @@ BB.quest = (function () {
   function openPost(b) {
     if (!W().errands) { BB.toast('אין כאן מכתבים כרגע', 1600); return; }
     if (run()) { showLetter(); return; }
+    if (BB.adv && BB.adv.run()) { BB.adv.busy(); return; }
     const x = BB.app.daily().list.find(m => m.b === b.id);
     const body = '<p style="margin:0 0 12px;font-size:17px;line-height:1.5">' + (b.desc || '') + '</p>' +
       (x ? '<div class="reward-box" style="margin-bottom:12px">' + (x.done ? '✅ המשימה של היום כאן בוצעה! אפשר לעשות עוד סבב בשביל עוד מתנות.' : '⭐ זו משימה של היום!') + '</div>' : '') +
@@ -85,7 +86,7 @@ BB.quest = (function () {
     const L = line('letter');
     dialog({
       icon: '✉️', name: (isNew ? 'New letter ' : 'Letter ') + (r.k + 1) + '/3', en: L.en, he: L.he, onHelp: () => { r.helps++; BB.store.save(); },
-      buttons: [{ t: '👍 יוצאת לדרך!', cls: 'g' }, { t: '💡 איפה?', cls: 'y', fn: () => beaconAsk() }]
+      buttons: [{ t: '👍 יוצאת לדרך!', cls: 'g' }, { t: '💡 איפה?', cls: 'y', fn: () => beaconAsk() }, { t: '🚪', cls: 'w', fn: () => quit() }]
     });
     if (isNew) { BB.sfx.gift(); }
   }

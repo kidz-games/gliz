@@ -167,22 +167,35 @@
 
   /* ---------- input ---------- */
   function bindInput(canvas) {
-    let down = null, unlocked = false;
+    let down = null, unlocked = false, pinch = null, camSave = null;
+    const pts = new Map();
     const unlock = () => { BB.sfx.ensure(); if (!unlocked) { unlocked = true; BB.voice.unlock(); } };
+    const camViews = () => (app.view === 'town' || app.view === 'kitchen') && !BB.ui.blocking();
+    const zoomOf = () => app.view === 'kitchen' ? BB.kitchen.KT.zoom : BB.town.T.zoom;
+    const setZoom = z => { if (app.view === 'kitchen') BB.kitchen.setZoom(z); else BB.town.T.zoom = U.clamp(z, 0.45, 1.45); };
+    const camDone = () => { clearTimeout(camSave); camSave = setTimeout(() => { if (app.view === 'town') BB.town.saveCam(); }, 400); };
+    const spread = () => { const a = [...pts.values()]; return Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) || 1; };
     canvas.addEventListener('pointerdown', e => {
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 2 && camViews()) { pinch = { d: spread(), z: zoomOf() }; if (down) down.moved = true; }
       if (!e.isPrimary) return; unlock();
-      down = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
+      down = { x: e.clientX, y: e.clientY, lx: e.clientX, t: performance.now(), moved: false };
       try { canvas.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ }
       if (app.view === 'house') BB.house.pointer('down', e.clientX, e.clientY);
       else if (app.view === 'studio') BB.ui.studio.pointer('down', e.clientX, e.clientY);
     });
     canvas.addEventListener('pointermove', e => {
+      if (pts.has(e.pointerId)) pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch && pts.size >= 2) { setZoom(pinch.z * pinch.d / spread()); camDone(); return; }
       if (!e.isPrimary || !down) return;
       if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10) down.moved = true;
+      if (app.view === 'town' && down.moved && !BB.ui.blocking()) { BB.town.rotate(-(e.clientX - down.lx) * Math.PI * 1.3 / Math.max(320, innerWidth)); camDone(); }
+      down.lx = e.clientX;
       if (app.view === 'house') BB.house.pointer('move', e.clientX, e.clientY);
       else if (app.view === 'studio') BB.ui.studio.pointer('move', e.clientX, e.clientY);
     });
     const up = e => {
+      pts.delete(e.pointerId); if (pts.size < 2) pinch = null;
       if (!e.isPrimary || !down) return;
       const tap = !down.moved && performance.now() - down.t < 700; down = null;
       if (app.view === 'house') BB.house.pointer('up', e.clientX, e.clientY);
@@ -192,6 +205,10 @@
     };
     canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
     canvas.addEventListener('contextmenu', e => e.preventDefault());
+    canvas.addEventListener('wheel', e => {
+      if (!camViews()) return; e.preventDefault();
+      setZoom(zoomOf() * Math.exp(U.clamp(e.deltaY, -120, 120) * 0.0016)); camDone();
+    }, { passive: false });
 
     // joystick
     const joy = U.$('#joy'), knob = U.$('#joyKnob'); let jid = null;
@@ -213,6 +230,8 @@
       if (KEYS[e.code]) { BB.town.T.keys[KEYS[e.code]] = true; if (app.view === 'town' && !BB.ui.blocking()) e.preventDefault(); return; }
       if (app.view !== 'town' || BB.ui.blocking()) return;
       if (e.code === 'Space') { e.preventDefault(); BB.town.jump(); }
+      else if (e.code === 'KeyQ' || e.code === 'KeyE' && !BB.ui.promptB) { BB.town.rotate(e.code === 'KeyQ' ? 0.35 : -0.35); camDone(); }
+      else if (e.code === 'Equal' || e.code === 'NumpadAdd' || e.code === 'Minus' || e.code === 'NumpadSubtract') { BB.town.zoomBy(e.code === 'Equal' || e.code === 'NumpadAdd' ? 0.88 : 1.14); camDone(); }
       else if ((e.code === 'Enter' || e.code === 'KeyE') && BB.ui.promptB) { e.preventDefault(); app.enterBuilding(BB.ui.promptB); }
     });
     addEventListener('keyup', e => { if (KEYS[e.code]) BB.town.T.keys[KEYS[e.code]] = false; });

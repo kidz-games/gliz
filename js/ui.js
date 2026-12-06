@@ -11,9 +11,9 @@ BB.ui = (function () {
   function push(el) { layer().appendChild(el); stack.push(el); sync(); }
   function pop(el) { const k = stack.indexOf(el); if (k >= 0) stack.splice(k, 1); if (el.parentNode) el.parentNode.removeChild(el); sync(); }
   function sync() {
-    const town = BB.app.view === 'town';
-    U.$('#hud').classList.toggle('hide', !town || stack.length > 0 || !BB.app.booted);
-    U.$('#joy').style.visibility = town && !stack.length ? '' : 'hidden';
+    const town = BB.app.view === 'town', hard = stack.filter(x => !x.classList.contains('empick-wrap')).length;
+    U.$('#hud').classList.toggle('hide', !town || hard > 0 || !BB.app.booted);
+    U.$('#joy').style.visibility = town && !hard ? '' : 'hidden';
     if (stack.length) prompt(null);
   }
   const blocking = () => stack.length > 0;
@@ -60,13 +60,14 @@ BB.ui = (function () {
     if (H && !H.done) hunt = '<div class="hunt" title="מצאי את האותיות בעיר">' + H.word.split('').map((c, k) => '<b class="' + (H.got.indexOf(k) >= 0 ? 'got' : '') + '">' + (H.got.indexOf(k) >= 0 ? U.esc(c.toUpperCase()) : '?') + '</b>').join('') + '</div>';
     U.$('#hud').innerHTML =
       '<div class="top"><div class="chips"><span class="chip name">' + (s.name ? U.esc(s.name) : 'גליז') + '</span><button class="chip coin" data-a="shop" title="מטבעות — לחנות">🪙 <b>' + (s.coins || 0) + '</b></button><span class="chip" title="ימים ברצף">🔥 ' + s.streak.count + '</span><span class="chip" title="רמזים">💡 ' + B.hints + '</span><span class="chip" title="מגנים">🛡️ ' + B.shields + '</span>' + (B.lucky ? '<span class="chip" title="שיעורי מזל">🍀 ' + B.lucky + '</span>' : '') + '</div>' +
-      '<div class="chips">' + (cd ? '<span class="chip">' + cd + '</span>' : '') + '<button class="mini" data-a="worlds" aria-label="עולמות">🌍</button><button class="mini" data-a="settings" aria-label="הגדרות">⚙️</button></div></div>' +
-      '<div class="mid"><button class="mission-pill' + (d.complete ? ' done' : '') + '" data-a="missions">' + (d.complete ? '✅ כל המשימות הושלמו!' : '⭐ משימות ' + done + '/' + d.list.length) + '</button>' + hunt + (BB.quest ? BB.quest.hudHtml() : '') + '</div>' +
+      '<div class="chips">' + (cd ? '<span class="chip">' + cd + '</span>' : '') + '<button class="mini cam" data-a="cam" aria-label="להחזיר את המבט" title="להחזיר את המבט">🧭</button><button class="mini" data-a="worlds" aria-label="עולמות">🌍</button><button class="mini" data-a="settings" aria-label="הגדרות">⚙️</button></div></div>' +
+      '<div class="mid"><button class="mission-pill' + (d.complete ? ' done' : '') + '" data-a="missions">' + (d.complete ? '✅ כל המשימות הושלמו!' : '⭐ משימות ' + done + '/' + d.list.length) + '</button>' + hunt + (BB.quest ? BB.quest.hudHtml() : '') + (BB.adv ? BB.adv.hudHtml() : '') + '</div>' +
       '<div class="side"><button class="rbtn" data-a="missions">📋<small>משימות</small></button><button class="rbtn shopb" data-a="shop">🛍️<small>חנות</small></button><button class="rbtn" data-a="wardrobe">👕<small>בגדים</small>' + (freshW ? '<span class="badge">' + freshW + '</span>' : '') + '</button>' +
       '<button class="rbtn" data-a="house">🏠<small>הבית</small>' + (freshF ? '<span class="badge">' + freshF + '</span>' : '') + '</button><button class="rbtn" data-a="progress">📊<small>התקדמות</small></button></div>' +
-      '<div class="act"><button data-a="emote" aria-label="תנועה">💃</button><button id="jumpBtn" data-a="jump" aria-label="קפיצה">⬆️</button></div>' +
-      '<div class="keys-hint">⌨️ חצים או WASD ללכת · רווח לקפוץ · Enter להיכנס · או פשוט ללחוץ על בניין</div>';
-    U.$$('[data-a]', U.$('#hud')).forEach(b => b.addEventListener('click', e => { e.stopPropagation(); action(b.dataset.a); }));
+      '<div class="act"><button class="emob" data-a="emote" aria-label="תנועה (לחיצה ארוכה: כל התנועות)" title="לחיצה ארוכה: כל התנועות">💃<i></i></button><button id="jumpBtn" data-a="jump" aria-label="קפיצה">⬆️</button></div>' +
+      '<div class="keys-hint">⌨️ חצים ללכת · רווח לקפוץ · Enter להיכנס · 🖱️ גרירה = לסובב · גלגלת = זום · Q/E לסובב</div>';
+    U.$$('[data-a]', U.$('#hud')).forEach(b => { if (b.dataset.a !== 'emote') b.addEventListener('click', e => { e.stopPropagation(); action(b.dataset.a); }); });
+    bindEmote(U.$('.emob', U.$('#hud')));
     sync();
   }
   function action(a) {
@@ -81,8 +82,49 @@ BB.ui = (function () {
     else if (a === 'worlds') worlds();
     else if (a === 'settings') settings();
     else if (a === 'quest') BB.quest.showLetter();
+    else if (a === 'adv') BB.adv.showStage();
+    else if (a === 'cam') BB.town.resetView();
     else if (a === 'shop') BB.shop.open();
   }
+  /* ---------- the dance button: tap = your dance, long press (or right click) = all the moves ---------- */
+  function bindEmote(eb) {
+    if (!eb) return;
+    let t = null, long = false;
+    const cancel = () => { clearTimeout(t); t = null; };
+    eb.addEventListener('pointerdown', e => { e.stopPropagation(); long = false; cancel(); t = setTimeout(() => { t = null; long = true; BB.sfx.pop(); emotePicker(eb); }, 430); });
+    eb.addEventListener('pointerup', e => { e.stopPropagation(); if (t) { cancel(); if (!long) action('emote'); } });
+    eb.addEventListener('pointerleave', cancel); eb.addEventListener('pointercancel', cancel);
+    eb.addEventListener('contextmenu', e => { e.preventDefault(); cancel(); if (!long) { long = true; emotePicker(eb); } });
+    eb.addEventListener('click', e => { e.stopPropagation(); if (e.detail === 0) action('emote'); });
+  }
+  function emotePicker(anchor) {
+    if (stack.some(x => x.classList && x.classList.contains('empick-wrap'))) return;
+    const cur = S().outfit.emote || 'em_wave', list = I.wear.filter(i => i.cat === 'emote');
+    const el = U.el('div', 'empick-wrap');
+    el.innerHTML = '<div class="empick" role="dialog" aria-label="כל התנועות"><div class="hd"><button class="x" data-x aria-label="סגירה">✖</button><b>💃 כל התנועות</b><small>לחיצה ארוכה על 💃 פותחת את זה</small></div><div class="grid">' +
+      list.map(it => {
+        const own = I.owns(it.id), p = own ? null : BB.shop.price(it);
+        return '<button class="it' + (it.id === cur ? ' on' : '') + (own ? '' : (p == null ? ' lock' : ' buy')) + '" data-id="' + it.id + '"><span class="emo">' + it.icon + '</span><span class="nm">' + U.esc(it.he) + '<i>' + U.esc(it.en) + '</i></span>' +
+          (own ? '' : '<span class="price' + (p != null && BB.coins.get() < p ? ' no' : '') + '">' + (p == null ? '🏆' : '🪙 ' + p) + '</span>') + '</button>';
+      }).join('') + '</div></div>';
+    const esc = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    const close = () => { removeEventListener('keydown', esc, true); pop(el); };
+    addEventListener('keydown', esc, true);
+    el.addEventListener('pointerdown', e => { e.stopPropagation(); if (e.target === el) { e.preventDefault(); close(); } });
+    el.addEventListener('contextmenu', e => e.preventDefault());
+    U.$('[data-x]', el).addEventListener('click', () => { BB.sfx.click(); close(); });
+    U.$$('[data-id]', el).forEach(b => b.addEventListener('click', () => {
+      const it = I.byId[b.dataset.id]; close();
+      if (I.owns(it.id)) { S().outfit.emote = it.id; BB.store.save(); BB.town.emote(it.id); BB.say(it.en); return; }
+      if (it.rare) { BB.sfx.bad(); BB.toast('🏆 פרס מיוחד על ימים ברצף!', 1900); return; }
+      BB.sfx.click(); wardrobe(null, { cat: 'emote', preview: it.id });
+    }));
+    push(el);
+    const r = anchor.getBoundingClientRect(), box = U.$('.empick', el);
+    box.style.bottom = Math.max(8, innerHeight - r.top + 10) + 'px';
+    box.style.right = Math.max(8, Math.min(innerWidth - r.right, innerWidth - box.offsetWidth - 8)) + 'px';
+  }
+
   let promptB = null;
   function prompt(b) {
     const el = U.$('#prompt');
@@ -262,7 +304,9 @@ BB.ui = (function () {
     const nx = next ? I.byId[next.id] : null;
     const body = '<p class="muted" style="margin:0 0 10px">7 משימות · בערך חצי שעה. שיעורים קצרים, וגם הרפתקאות: 🍳 לבשל במסעדה ו-📮 לחלק מכתבים בעיר.</p>' + rows +
       '<div class="reward-box"><b>🎁 כשמסיימים את כל המשימות של היום:</b><br>🪙 100 מטבעות + 🎁 חבילת ענק במתנה<br>🌅 מחר בבוקר: 💡×3 רמזים, 🛡️×2 מגנים, 🍀 שיעור מזל<br>🔥 עוד יום ברצף' +
-      (nx ? '<br>🏆 ביום ' + next.d + ' ברצף: <span class="emo">' + nx.icon + '</span> ' + U.esc(nx.he) : '') + '</div>';
+      (nx ? '<br>🏆 ביום ' + next.d + ' ברצף: <span class="emo">' + nx.icon + '</span> ' + U.esc(nx.he) : '') + '</div>' +
+      '<div class="reward-box" style="margin-top:8px"><b>❗ הרפתקאות בעיר:</b> אנשים עם ❗ ליד בית הספר, מגדל השעון, בית המשפחה והלונה פארק צריכים עזרה. 💬 אפשר לדבר עם כל מי שיש מעליו בועה.<br>' +
+      '<b>🥚 סודות בעיר: ' + ['duck', 'party', 'night'].filter(k => (s.eggs || {})[k]).length + '/3</b> — יש בעיר 3 סודות מוסתרים. מי ימצא אותם? 🤫</div>';
     const m = modal({ title: d.complete ? '✅ כל המשימות הושלמו!' : '⭐ המשימות של היום', body });
     U.$$('[data-k]', m.bd).forEach(b => b.addEventListener('click', () => {
       const x = d.list[+b.dataset.k]; m.close(); BB.sfx.click();

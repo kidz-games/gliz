@@ -19,7 +19,7 @@ BB.kitchen = (function () {
   const ray = new THREE.Raycaster();
   const KT = {
     built: false, scene: null, camera: null, player: null, av: null, ui: null, tap: [], shelf: [], content: {}, csprite: {}, hand: null, hsprite: null,
-    target: null, t: 0, b: null, md: null, round: null, cust: null, recipe: null, step: 0, phase: 'wait', stepMiss: 0, stepHelp: false, showHe: false, baking: 0, ring: null, topPx: 0
+    target: null, t: 0, b: null, md: null, round: null, cust: null, recipe: null, step: 0, phase: 'wait', stepMiss: 0, stepHelp: false, showHe: false, baking: 0, ring: null, topPx: 0, zoom: 1, topRes: 0
   };
 
   /* ---------- room ---------- */
@@ -38,10 +38,10 @@ BB.kitchen = (function () {
     sc.add(K.mesh(G.box(10.5, 6, 0.3), '#ffffff', -0.25, 3, -5.16)); sc.add(K.mesh(G.box(0.3, 6, 10.5), '#ffffff', -5.16, 3, -0.25));
     sc.add(K.mesh(G.box(10.6, 0.22, 0.42), '#ff8a3d', -0.25, 6.1, -5.12)); sc.add(K.mesh(G.box(0.42, 0.22, 10.6), '#ff8a3d', -5.12, 6.1, -0.25));
     // sign on the back wall
-    const sign = K.labelSprite([{ t: 'Gliz', s: 1 }, { t: 'Restaurant', s: 0.7 }], { bg: '#ffffff', border: '#ff8a3d', scale: 1.0 }); sign.position.set(-1.2, 4.4, -4.4); sc.add(sign);
+    const sign = K.labelSprite([{ t: 'Gliz', s: 1 }, { t: 'Restaurant', s: 0.7 }], { bg: '#ffffff', border: '#ff8a3d', scale: 1.0 }); sign.position.set(-1.2, 4.4, -4.4); sc.add(sign); KT.sign = sign;
     // shelf counter with ingredients
     sc.add(K.mesh(G.box(7.2, 1.0, 1.1), '#f4a261', -0.75, 0.5, -4.42)); sc.add(K.mesh(G.box(7.3, 0.1, 1.2), '#ffffff', -0.75, 1.03, -4.42));
-    sc.add(K.mesh(G.box(7.2, 0.12, 0.6), '#c98a5e', -0.75, 2.9, -4.7));
+    KT.upper = K.mesh(G.box(7.2, 0.12, 0.6), '#c98a5e', -0.75, 2.9, -4.7); sc.add(KT.upper);
     // sink
     const sink = new THREE.Group(); sink.position.set(ST.sink.x, 0, ST.sink.z);
     sink.add(K.mesh(G.box(1.2, 1.0, 1.6), '#8ecae6', 0, 0.5, 0)); sink.add(K.mesh(G.box(1.25, 0.1, 1.65), '#ffffff', 0, 1.03, 0));
@@ -317,7 +317,7 @@ BB.kitchen = (function () {
     if (KT.oldCust) { KT.oldCust.forEach(cu => { KT.scene.remove(cu.g); K.disposeTree(cu.g); }); }
     KT.oldCust = [];
     KT.round = { total: 3, served: 0, mistakes: 0, helps: 0, coins: 0, seenCust: [], seenRec: [] };
-    KT.baking = 0; KT.ring.visible = false;
+    KT.baking = 0; KT.ring.visible = false; KT.topRes = 0;
     if (!KT.ui) { KT.ui = U.el('div'); KT.ui.id = 'kview'; KT.ui.innerHTML = '<div class="kwrap"></div><div class="hbar"></div>'; document.body.appendChild(KT.ui); }
     KT.ui.style.display = '';
     BB.app.setView('kitchen');
@@ -379,17 +379,36 @@ BB.kitchen = (function () {
     const W0 = innerWidth, H = innerHeight, a = W0 / H;
     const card = U.$('.kcard', KT.ui); const r = card ? card.getBoundingClientRect() : { right: 0 };
     const side = W0 >= 900;                       // wide screens: card on the left, room on the right
-    const top = side ? 0 : Math.min(H * 0.44, 360) + 10;   // fixed reserve, so the camera doesn't jump when the card changes size
-    const bot = 70;
+    // the space the card takes at the top: it only grows during a visit, so the room doesn't jump back and forth
+    if (!side && card) KT.topRes = Math.max(KT.topRes, Math.min(r.bottom + 6, H * 0.5));
+    const top = side ? 0 : (KT.topRes || Math.min(H * 0.3, 240));
+    const bot = 64;
     const avail = Math.max(0.35, (H - top - bot) / H);
-    const k = (a < 1 ? U.clamp(1.25 / a, 1.15, 2.45) : (a < 1.3 ? 1.1 : 1)) / Math.pow(avail, 0.8) * (side ? 0.9 : 0.66);
-    const tall = a < 0.8;                         // phones: look down more steeply so the room fills the tall screen
-    const tgt = new V3(-0.2, tall ? 0.6 : 1.2, -0.4), off = (tall ? new V3(7.2, 13.5, 9.6).multiplyScalar(0.86) : new V3(9.6, 8.6, 11.2)).multiplyScalar(k);
+    const tall = a < 0.8;                         // phones: look from the side, so the long room runs along the tall screen
+    if (KT.sign) KT.sign.visible = KT.upper.visible = !tall;   // from the side they would hide the ingredients
+    if (tall) { fitBox(W0, H, top, bot, avail); return; }
+    const k = ((a < 1 ? U.clamp(1.25 / a, 1.15, 2.45) : (a < 1.3 ? 1.1 : 1)) / Math.pow(avail, 0.8) * (side ? 0.9 : 0.66)) * KT.zoom;
+    const tgt = new V3(-0.2, 1.2, -0.4), off = new V3(9.6, 8.6, 11.2).multiplyScalar(k);
     KT.camera.position.copy(tgt).add(off); KT.camera.lookAt(tgt);
     if (side) KT.camera.setViewOffset(W0, H, -(r.right) / 2.4, 0, W0, H);
     else KT.camera.setViewOffset(W0, H, 0, -(top - bot) / 2, W0, H);
   }
+  /* Phones: the closest camera that still shows every station, the shelf and the customer, in the space under the card. */
+  const ROOM = new THREE.Box3(new V3(-5.1, 0, -5), new V3(4.8, 2.6, 2.1)), SIDE = new V3(7.5, 13.2, 0.01).normalize();
+  function fitBox(W0, H, top, bot, avail) {
+    const cam = KT.camera, tgt = ROOM.getCenter(new V3()), pts = [], v = new V3();
+    [ROOM.min.x, ROOM.max.x].forEach(x => [ROOM.min.y, ROOM.max.y].forEach(y => [ROOM.min.z, ROOM.max.z].forEach(z => pts.push(new V3(x, y, z)))));
+    cam.clearViewOffset();
+    const at = d => { cam.position.copy(tgt).addScaledVector(SIDE, d); cam.lookAt(tgt); cam.updateMatrixWorld(); };
+    const span = () => { let lo = 9, hi = -9, wx = 0; pts.forEach(p => { v.copy(p).project(cam); wx = Math.max(wx, Math.abs(v.x)); lo = Math.min(lo, v.y); hi = Math.max(hi, v.y); }); return { lo, hi, wx }; };
+    let a = 3, b = 80;
+    for (let i = 0; i < 26; i++) { const m = (a + b) / 2; at(m); const s = span(); if (s.wx <= 0.96 && s.hi - s.lo <= 2 * avail * 0.97) b = m; else a = m; }
+    at(b); const s = span(), mid = (s.lo + s.hi) / 2;   // center the room in the free band, then apply her zoom
+    at(b * KT.zoom);
+    cam.setViewOffset(W0, H, 0, -(mid * H / 2) - (top - bot) / 2, W0, H);
+  }
   function resize(w, h) { if (!KT.camera) return; KT.camera.aspect = w / h; KT.camera.updateProjectionMatrix(); fit(); }
+  function setZoom(z) { KT.zoom = U.clamp(z, 0.62, 1.3); fit(); }
 
-  return { open, close, update, resize, tap, KT, _tapObj: kt => tapObj(kt), get scene() { return KT.scene; }, get camera() { return KT.camera; } };
+  return { open, close, update, resize, tap, setZoom, KT, _tapObj: kt => tapObj(kt), get scene() { return KT.scene; }, get camera() { return KT.camera; } };
 })();
