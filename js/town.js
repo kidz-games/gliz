@@ -339,7 +339,7 @@ BB.town = (function () {
     if (outfit.pet && outfit.pet !== 'pet_none') { T.pet = BB.avatar.buildPet(outfit.pet); T.pet.position.copy(T.player.position).add(new V3(1.2, 0, 1)); T.scene.add(T.pet); }
   }
   function randomOutfit(r) {
-    const I = BB.items, pick = (cat, extra) => U.pick(I.wear.filter(i => i.cat === cat && !i.rare && (extra || i.id.indexOf('none') < 0)), r).id;
+    const I = BB.items, pick = (cat, extra) => U.pick(I.wear.filter(i => i.cat === cat && !i.rare && I.inSeason(i) && (extra || i.id.indexOf('none') < 0)), r).id;
     return Object.assign(I.defaultOutfit(), {
       skin: U.pick(I.skins, r), hair: pick('hair'), hairColor: pick('hairColor'), top: pick('top'), topColor: U.pick(I.colors, r), topPattern: r() < 0.4 ? pick('pattern') : 'p_plain',
       bottom: pick('bottom'), bottomColor: U.pick(I.colors, r), shoes: pick('shoes'), shoesColor: U.pick(I.colors, r), head: r() < 0.5 ? pick('head') : 'hd_none', headColor: U.pick(I.colors, r),
@@ -594,6 +594,8 @@ BB.town = (function () {
     if (BB.quest) BB.quest.tick(dt, P);
     if (BB.adv) BB.adv.tick(dt, P);
     if (BB.friends) BB.friends.tick(dt);
+    if (BB.xmas) BB.xmas.tick(dt, P);
+    if (BB.hanuka) BB.hanuka.tick(dt, P);
     const off = Math.abs(T.yaw) > 0.05 || Math.abs(T.zoom - 1) > 0.05;
     if (off !== T.camOff) { T.camOff = off; document.body.classList.toggle('camoff', off); }
     T.hearts = T.hearts.filter(h => { h.userData.life -= dt; h.position.y += dt * 1.6; h.material.opacity = Math.max(0, h.userData.life); if (h.userData.life <= 0) { T.scene.remove(h); return false; } return true; });
@@ -652,11 +654,13 @@ BB.town = (function () {
   function tap(cx, cy) {
     const ndc = new THREE.Vector2(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1);
     ray.setFromCamera(ndc, T.camera);
-    const hits = ray.intersectObjects([T.npcGroup, T.bGroup].concat(BB.adv && BB.adv._A.gGroup ? [BB.adv._A.gGroup] : [], BB.friends && BB.friends.group ? [BB.friends.group] : []), true);
+    const hits = ray.intersectObjects([T.npcGroup, T.bGroup].concat(BB.adv && BB.adv._A.gGroup ? [BB.adv._A.gGroup] : [], BB.friends && BB.friends.group ? [BB.friends.group] : [], BB.xmas && BB.xmas.group ? [BB.xmas.group] : [], BB.hanuka && BB.hanuka.group ? [BB.hanuka.group] : []), true);
     for (const h of hits) {
       let o = h.object;
       if (o.userData.bid) { const Bg = T.buildings.find(x => x.b.id === o.userData.bid); if (Bg && Bg.ghost) continue; }   // see-through buildings let taps pass
       if (o.userData.friend) { BB.friends.card(o.userData.friend); return; }
+      if (o.userData.xmas && BB.xmas) { BB.xmas.tapped(o.userData.xmas); return; }
+      if (o.userData.hanuka && BB.hanuka) { BB.hanuka.tapped(o.userData.hanuka); return; }
       if (o.userData.npc != null) { talk(o.userData.npc); return; }
       if (o.userData.adv && BB.adv) { BB.adv.walkToGiver(o.userData.adv); BB.sfx.click(); return; }
       if (o.userData.bid === 'clock') clockTap();
@@ -679,7 +683,8 @@ BB.town = (function () {
     env(world.theme);
     T.R = world.ringRadius || 24;
     world.buildings.forEach((b, i) => T.buildings.push(makeBuilding(b, i, world.buildings.length)));
-    nature(); makeNPCs(); spawnDuck();
+    nature(); if (BB.xmas) { try { BB.xmas.spawn(); } catch (e) { console.error('xmas', e); } }
+    if (BB.hanuka) { try { BB.hanuka.spawn(); } catch (e) { console.error('hanukkah', e); } } makeNPCs(); spawnDuck();
     const cam = BB.S().settings.cam; if (cam) { T.yaw = cam.yaw || 0; T.zoom = cam.zoom || 1; }
     T.player.position.set(0, 0, 6); T.player.rotation.y = Math.PI;
     setAvatar(BB.S().outfit);
@@ -708,7 +713,7 @@ BB.town = (function () {
   function placeAtDoor(bid) { const B = T.buildings.find(x => x.b.id === bid); if (!B) return; const dir = B.door.clone().normalize(); T.player.position.set(B.door.x - dir.x * 1.6, 0, B.door.z - dir.z * 1.6); T.player.rotation.y = Math.atan2(-dir.x, -dir.z); camUpdate(0, true); }
 
   return {
-    T, load, update, resize, setAvatar, refreshMarkers, spawnHunt, tap, emote, jump, walkTo, placeAtDoor, placePos, randomOutfit, rotate, zoomBy, resetView, saveCam, refreshChatMarks,
+    T, load, update, resize, setAvatar, freeSpot, refreshMarkers, spawnHunt, tap, emote, jump, walkTo, placeAtDoor, placePos, randomOutfit, rotate, zoomBy, resetView, saveCam, refreshChatMarks,
     get scene() { return T.scene; }, get camera() { return T.camera; }
   };
 })();

@@ -101,7 +101,7 @@ BB.ui = (function () {
   }
   function emotePicker(anchor) {
     if (stack.some(x => x.classList && x.classList.contains('empick-wrap'))) return;
-    const cur = S().outfit.emote || 'em_wave', list = I.wear.filter(i => i.cat === 'emote');
+    const cur = S().outfit.emote || 'em_wave', list = I.wear.filter(i => i.cat === 'emote' && I.shown(i));
     const el = U.el('div', 'empick-wrap');
     el.innerHTML = '<div class="empick" role="dialog" aria-label="כל התנועות"><div class="hd"><button class="x" data-x aria-label="סגירה">✖</button><b>💃 כל התנועות</b><small>לחיצה ארוכה על 💃 פותחת את זה</small></div><div class="grid">' +
       list.map(it => {
@@ -118,7 +118,7 @@ BB.ui = (function () {
     U.$$('[data-id]', el).forEach(b => b.addEventListener('click', () => {
       const it = I.byId[b.dataset.id]; close();
       if (I.owns(it.id)) { S().outfit.emote = it.id; BB.store.save(); BB.town.emote(it.id); BB.say(it.en); return; }
-      if (it.rare) { BB.sfx.bad(); BB.toast('🏆 פרס מיוחד על ימים ברצף!', 1900); return; }
+      if (it.rare) { BB.sfx.bad(); BB.toast(it.how ? '🏆 ' + U.esc(it.how) : '🏆 פרס מיוחד על ימים ברצף!', 2600); return; }
       BB.sfx.click(); wardrobe(null, { cat: 'emote', preview: it.id });
     }));
     push(el);
@@ -197,7 +197,8 @@ BB.ui = (function () {
   };
 
   /* ---------- wardrobe ---------- */
-  const COLOR_KEY = { top: 'topColor', bottom: 'bottomColor', shoes: 'shoesColor', head: 'headColor', back: 'backColor' };
+  const COLOR_KEY = { top: 'topColor', bottom: 'bottomColor', shoes: 'shoesColor', head: 'headColor', back: 'backColor', neck: 'neckColor' };
+  const NO_COLOR = { hd_santa: 1, hd_antlers: 1, hd_menorah: 1, nk_lights: 1, nk_magen: 1, bk_sack: 1 };   // these come in one look
   function wardrobe(onDone, opts) {
     opts = opts || {};
     let cat = opts.cat || 'hair', patTarget = 'top', prev = null;
@@ -223,16 +224,17 @@ BB.ui = (function () {
       if (cat === 'skin') {
         h += '<div class="lbl">צבע עור</div>' + swatches(I.skins, o.skin, 'data-skin') + '<div class="lbl">צבע עיניים</div>' + swatches(I.eyes, o.eyes, 'data-eyes');
       } else {
-        let list = I.wear.filter(i => i.cat === cat);
+        let list = I.wear.filter(i => i.cat === cat && I.shown(i));
         const own = list.filter(i => I.owns(i.id)), lock = list.filter(i => !I.owns(i.id));
         let curId = cat === 'pattern' ? o[patTarget + 'Pattern'] : o[cat];
         if (cat === 'emote') curId = o.emote || 'em_wave';
         if (cat === 'pattern') h += '<div class="seg"><button data-pt="top" class="' + (patTarget === 'top' ? 'on' : '') + '">👕 על החולצה</button><button data-pt="bottom" class="' + (patTarget === 'bottom' ? 'on' : '') + '">👖 על המכנסיים</button></div>';
-        if (COLOR_KEY[cat] && !(cat === 'head' && o.head === 'hd_none') && !(cat === 'back' && o.back === 'bk_none')) h += '<div class="lbl">🎨 צבע</div>' + swatches(I.colors, o[COLOR_KEY[cat]], 'data-col');
+        if (COLOR_KEY[cat] && !(cat === 'head' && o.head === 'hd_none') && !(cat === 'back' && o.back === 'bk_none') && !(cat === 'neck' && (!o.neck || o.neck === 'nk_none')) && !NO_COLOR[o[cat]]) h += '<div class="lbl">🎨 צבע</div>' + swatches(I.colors, o[COLOR_KEY[cat]], 'data-col');
         if (cat === 'pattern') h += '<div class="lbl">🎨 צבע ההדפס</div>' + swatches(I.colors, o[patTarget + 'Accent'], 'data-acc');
         h += '<div class="lbl">' + (cat === 'emote' ? 'בחרי תנועה לכפתור 💃' : 'יש לי (' + own.length + ')') + '</div><div class="grid">' + own.map(i => itemBtn(i, i.id === curId)).join('') + '</div>';
         if (lock.length) h += '<div class="lbl" style="margin-top:14px">🛍️ אפשר לקנות (' + lock.length + ') — לחצי כדי למדוד!</div><div class="grid">' + lock.map(i => itemBtn(i, false)).join('') + '</div>';
       }
+      if (opts.note) h = '<div class="xnote">' + opts.note + '</div>' + h;
       sh.sbody.innerHTML = h;
       U.$$('[data-skin]', sh.sbody).forEach(b => b.addEventListener('click', () => { S().outfit.skin = b.dataset.skin; BB.sfx.pop(); apply(); draw(); }));
       U.$$('[data-eyes]', sh.sbody).forEach(b => b.addEventListener('click', () => { S().outfit.eyes = b.dataset.eyes; BB.sfx.pop(); apply(); draw(); }));
@@ -241,7 +243,7 @@ BB.ui = (function () {
       U.$$('[data-pt]', sh.sbody).forEach(b => b.addEventListener('click', () => { patTarget = b.dataset.pt; BB.sfx.click(); draw(); }));
       U.$$('[data-id]', sh.sbody).forEach(b => b.addEventListener('click', () => {
         const it = I.byId[b.dataset.id];
-        if (!I.owns(it.id)) { if (it.rare) { BB.sfx.bad(); BB.toast('🏆 פרס מיוחד על ימים ברצף!', 1900); return; } tryOn(it); return; }
+        if (!I.owns(it.id)) { if (it.rare) { BB.sfx.bad(); BB.toast(it.how ? '🏆 ' + U.esc(it.how) : '🏆 פרס מיוחד על ימים ברצף!', 2600); return; } tryOn(it); return; }
         unpreview(false);
         delete S().fresh[it.id];
         if (cat === 'emote') { S().outfit.emote = it.id; ST.emote = it.id; ST.et = 0; }
@@ -289,8 +291,8 @@ BB.ui = (function () {
   function randomize() {
     const o = S().outfit, own = cat => I.wear.filter(i => i.cat === cat && I.owns(i.id));
     ['hair', 'hairColor', 'top', 'bottom', 'shoes'].forEach(c => { const l = own(c); if (l.length) o[c] = U.pick(l).id; });
-    ['head', 'face', 'back', 'hand'].forEach(c => { const l = own(c); if (l.length) o[c] = Math.random() < 0.45 ? U.pick(l).id : l[0].id; });
-    o.topColor = U.pick(I.colors); o.bottomColor = U.pick(I.colors); o.shoesColor = U.pick(I.colors); o.headColor = U.pick(I.colors); o.backColor = U.pick(I.colors);
+    ['head', 'face', 'neck', 'back', 'hand'].forEach(c => { const l = own(c); if (l.length) o[c] = Math.random() < 0.45 ? U.pick(l).id : l[0].id; });
+    o.topColor = U.pick(I.colors); o.bottomColor = U.pick(I.colors); o.shoesColor = U.pick(I.colors); o.headColor = U.pick(I.colors); o.backColor = U.pick(I.colors); o.neckColor = U.pick(I.colors);
     const pats = own('pattern'); o.topPattern = Math.random() < 0.5 && pats.length ? U.pick(pats).id : 'p_plain';
   }
 
@@ -409,11 +411,11 @@ BB.ui = (function () {
     BB.sfx.fanfare(); BB.confetti(140);
     let h = '<div style="text-align:center"><div class="emo" style="font-size:70px">🏆</div><h1 class="big-title" style="font-size:34px">סיימת את כל המשימות של היום!</h1>' +
       '<p style="font-size:18px">🔥 <b>' + r.streak + '</b> ' + (r.streak === 1 ? 'יום' : 'ימים') + ' ברצף!</p></div>' +
-      '<div class="reward-box"><b>🪙 +' + r.coins + ' מטבעות</b><br><b>🎁 חבילת ענק במתנה!</b> 3 הפתעות<br><b>🌅 מחכה לך מחר:</b> 💡×3 · 🛡️×2 · 🍀×1' +
+      '<div class="reward-box"><b>🪙 +' + r.coins + ' מטבעות</b><br><b>🎁 חבילת הפתעה במתנה!</b><br><b>🌅 מחכה לך מחר:</b> 💡×3 · 🛡️×2 · 🍀×1' +
       (r.milestone ? '<br><b>🏆 פרס רצף!</b> <span class="emo">' + r.milestone.icon + '</span> ' + U.esc(r.milestone.he) : '') + '</div>' +
       '<div class="row center" style="margin-top:14px"><button class="btn y" data-open>🎁 לפתוח את החבילה</button></div>';
     const m = modal({ title: '🎉 כל הכבוד!', body: h, closable: false });
-    U.$('[data-open]', m.bd).addEventListener('click', () => { m.close(); BB.shop.freePack('big', () => { BB.app.refreshAvatar(); hud(); }, r.milestone ? [r.milestone] : []); });
+    U.$('[data-open]', m.bd).addEventListener('click', () => { m.close(); BB.shop.freePack('small', () => { BB.app.refreshAvatar(); hud(); }, r.milestone ? [r.milestone] : []); });
   }
   function newDayBonus(p) {
     BB.sfx.coin();

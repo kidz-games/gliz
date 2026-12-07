@@ -378,10 +378,10 @@ BB.house = (function () {
     let grp = 'all';
     const sh = BB.ui.sheet({ title: '📦 הדברים שלי', inset: true, onClose: () => { H.sheet = null; I.furn.forEach(f => { delete S().fresh[f.id]; }); BB.store.save(); if (H.ui) H.ui.style.display = ''; } });
     H.sheet = sh; if (H.ui) H.ui.style.display = 'none';
-    sh.tabs.innerHTML = I.furnGroups.map(g => '<button class="tab' + (g[0] === grp ? ' on' : '') + '" data-g="' + g[0] + '">' + g[1] + ' ' + g[2] + '</button>').join('');
+    sh.tabs.innerHTML = I.furnGroups.filter(g => !['xmas', 'hanukkah'].includes(g[0]) || I.furn.some(f => f.group === g[0] && I.shown(f))).map(g => '<button class="tab' + (g[0] === grp ? ' on' : '') + '" data-g="' + g[0] + '">' + g[1] + ' ' + g[2] + '</button>').join('');
     U.$$('.tab', sh.tabs).forEach(t => t.addEventListener('click', () => { grp = t.dataset.g; U.$$('.tab', sh.tabs).forEach(x => x.classList.toggle('on', x === t)); BB.sfx.click(); draw(); }));
     function draw() {
-      const list = I.furn.filter(f => grp === 'all' || f.group === grp);
+      const list = I.furn.filter(f => (grp === 'all' || f.group === grp) && I.shown(f));
       const own = list.filter(f => I.owns(f.id)), lock = list.filter(f => !I.owns(f.id));
       const c = I.counts();
       let h = '<div class="row" style="margin:2px 0 10px"><div style="flex:1"><b>יש לי ' + c.furn + ' מתוך ' + c.furnAll + '</b><div class="bar" style="margin-top:4px"><i style="width:' + Math.round(c.furn / c.furnAll * 100) + '%"></i></div></div></div>';
@@ -396,7 +396,7 @@ BB.house = (function () {
       sh.sbody.innerHTML = h;
       U.$$('.it', sh.sbody).forEach(b => b.addEventListener('click', () => {
         const id = b.dataset.id, f = I.byId[id];
-        if (!I.owns(id)) { if (f.rare) { BB.sfx.bad(); BB.toast('🏆 פרס מיוחד על ימים ברצף!', 1900); return; } BB.shop.confirmBuy(f, () => { sh.close(); startPlace(id); }); return; }
+        if (!I.owns(id)) { if (f.rare) { BB.sfx.bad(); BB.toast(f.how ? '🏆 ' + U.esc(f.how) : '🏆 פרס מיוחד על ימים ברצף!', 2600); return; } BB.shop.confirmBuy(f, () => { sh.close(); startPlace(id); }); return; }
         const rec = placed().find(p => p.id === id);
         sh.close();
         if (rec) select(rec); else startPlace(id);

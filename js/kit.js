@@ -49,6 +49,10 @@ BB.kit = (function () {
   function drawStar(g, x, y, r) { g.beginPath(); for (let i = 0; i < 10; i++) { const rr = i % 2 ? r * 0.45 : r, a = i / 10 * Math.PI * 2 - Math.PI / 2; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.closePath(); g.fill(); }
   function drawHeart(g, x, y, r) { g.beginPath(); g.moveTo(x, y + r * 0.9); g.bezierCurveTo(x - r * 1.3, y, x - r * 0.7, y - r * 1.1, x, y - r * 0.35); g.bezierCurveTo(x + r * 0.7, y - r * 1.1, x + r * 1.3, y, x, y + r * 0.9); g.fill(); }
   function drawPaw(g, x, y, r) { g.beginPath(); g.ellipse(x, y + r * 0.3, r * 0.6, r * 0.5, 0, 0, 7); g.fill(); [[-0.6, -0.4], [-0.2, -0.75], [0.2, -0.75], [0.6, -0.4]].forEach(p => { g.beginPath(); g.arc(x + p[0] * r, y + p[1] * r, r * 0.22, 0, 7); g.fill(); }); }
+  function drawFlake(g, x, y, r) { g.lineWidth = Math.max(1.5, r / 4); g.lineCap = 'round'; for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2, ex = x + Math.cos(a) * r, ey = y + Math.sin(a) * r; g.beginPath(); g.moveTo(x, y); g.lineTo(ex, ey); g.stroke(); const mx = x + Math.cos(a) * r * 0.6, my = y + Math.sin(a) * r * 0.6; [0.6, -0.6].forEach(b => { g.beginPath(); g.moveTo(mx, my); g.lineTo(mx + Math.cos(a + b) * r * 0.35, my + Math.sin(a + b) * r * 0.35); g.stroke(); }); } }
+  function drawTree(g, x, y, r) { g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r * 0.8, y + r * 0.7); g.lineTo(x - r * 0.8, y + r * 0.7); g.closePath(); g.fill(); g.fillRect(x - r * 0.15, y + r * 0.7, r * 0.3, r * 0.3); }
+  function drawMagen(g, x, y, r) { g.lineWidth = Math.max(1.5, r / 4); g.lineJoin = 'round'; [0, Math.PI].forEach(rot => { g.beginPath(); for (let i = 0; i < 3; i++) { const a = rot + i / 3 * Math.PI * 2 - Math.PI / 2; g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } g.closePath(); g.stroke(); }); }
+  function drawDreidel(g, x, y, r) { g.fillRect(x - r * 0.6, y - r * 0.5, r * 1.2, r * 1.0); g.beginPath(); g.moveTo(x - r * 0.6, y + r * 0.5); g.lineTo(x + r * 0.6, y + r * 0.5); g.lineTo(x, y + r * 1.2); g.closePath(); g.fill(); g.fillRect(x - r * 0.12, y - r * 0.95, r * 0.24, r * 0.5); }
   function paint(g, pattern, base, acc, S) {
     g.fillStyle = base; g.fillRect(0, 0, S, S); g.fillStyle = acc; g.strokeStyle = acc;
     const r = U.rng(pattern + base);
@@ -66,6 +70,11 @@ BB.kit = (function () {
       case 'p_flames': for (let k = 0; k < 5; k++) { const x = k * S / 5 + S / 10; g.fillStyle = k % 2 ? '#ff8a3d' : '#ffd43b'; g.beginPath(); g.moveTo(x - S / 10, S); g.quadraticCurveTo(x - S / 9, S * 0.55, x, S * 0.3); g.quadraticCurveTo(x + S / 9, S * 0.55, x + S / 10, S); g.fill(); } break;
       case 'p_paws': for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) drawPaw(g, i * S / 3 + (j % 2 ? S / 6 : 0) + S / 8, j * S / 3 + S / 6, S / 14); break;
       case 'p_galaxy': { const gr = g.createLinearGradient(0, 0, S, S); gr.addColorStop(0, '#2a1a6e'); gr.addColorStop(0.5, '#7b2fbf'); gr.addColorStop(1, '#1d3a8a'); g.fillStyle = gr; g.fillRect(0, 0, S, S); g.fillStyle = '#fff'; for (let k = 0; k < 40; k++) { g.globalAlpha = 0.5 + r() * 0.5; g.beginPath(); g.arc(r() * S, r() * S, r() * S / 90 + 0.5, 0, 7); g.fill(); } g.globalAlpha = 1; drawStar(g, S * 0.7, S * 0.3, S / 16); break; }
+      case 'p_snowflakes': for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) drawFlake(g, i * S / 3 + (j % 2 ? S / 6 : 0) + S / 8, j * S / 3 + S / 6, S / 13); break;
+      case 'p_candy': { const w = S / 10; for (let c = -S; c < 2 * S; c += S / 4) { g.beginPath(); g.moveTo(c, 0); g.lineTo(c + w, 0); g.lineTo(c + w - S, S); g.lineTo(c - S, S); g.closePath(); g.fill(); } break; }
+      case 'p_xtrees': for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) { const x = i * S / 3 + (j % 2 ? S / 6 : 0) + S / 8, y = j * S / 3 + S / 6; g.fillStyle = acc; drawTree(g, x, y, S / 12); g.fillStyle = '#ffd43b'; drawStar(g, x, y - S / 12, S / 40); } break;
+      case 'p_magen': for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) drawMagen(g, i * S / 3 + (j % 2 ? S / 6 : 0) + S / 8, j * S / 3 + S / 6, S / 13); break;
+      case 'p_dreidels': for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) drawDreidel(g, i * S / 3 + (j % 2 ? S / 6 : 0) + S / 8, j * S / 3 + S / 6, S / 15); break;
       case 'jersey': { g.fillRect(0, S * 0.42, S, S * 0.06); g.font = `700 ${S * 0.34}px Fredoka, Arial`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('10', S * 0.25, S * 0.7); break; }
       default: break;
     }

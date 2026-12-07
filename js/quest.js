@@ -264,5 +264,5 @@ BB.quest = (function () {
     const r = run(); r.active = false; BB.store.save(); clear(); BB.ui.hud();
   }
 
-  return { dialog, results, openPost, showLetter, spawn, tick, hudHtml, quit, run, starsOf, looks };
+  return { dialog, results, openPost, showLetter, spawn, tick, hudHtml, quit, run, starsOf, looks, spots: () => Q.objs.map(o => ({ x: o.x, z: o.z })) };
 })();

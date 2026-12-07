@@ -277,6 +277,7 @@
     else { const p = checkPending(); if (p) { BB.ui.hud(); BB.ui.newDayBonus(p); } }
     BB.store.initCloud(() => app.refreshAll());
     if (BB.friends) BB.friends.boot();
+    if (BB.xmas) BB.xmas.boot();
   }
   boot().catch(e => { console.error(e); fail('אופס, משהו השתבש 😕<br><small class="en">' + U.esc(e && e.message) + '</small>'); });
 })();
